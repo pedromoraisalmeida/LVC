@@ -14,11 +14,11 @@ Não há passo de build, linter nem testes. Os ficheiros são servidos tal como 
    ```
    VITE_SUPABASE_URL=... VITE_SUPABASE_KEY=... node build-env.js
    ```
-   Nota: o `env.js` não está no `.gitignore`, por isso não o incluas em commits.
+   O `env.js` está no `.gitignore`.
 2. Servir a raiz do repositório com qualquer servidor estático, por exemplo `python3 -m http.server 3000`.
 
 Atenção a dois pontos:
-- O `node_modules/` está versionado e contém apenas binários de Windows do esbuild/rollup, por isso o `vite` não corre em Linux sem reinstalar as dependências. O `package.json` também não declara as dependências que o `package-lock.json` lista (`@supabase/supabase-js`, `vite`). O Vite não faz falta para correr a app.
+- O `node_modules/` não é versionado e a app não precisa dele. O `npm install` só faz falta para usar o Vite, que é opcional. O `package.json` não declara as dependências que o `package-lock.json` lista (`@supabase/supabase-js`, `vite`).
 - Deploy: a Vercel corre `node build-env.js` e serve a raiz (`vercel.json`). Não faças deploy.
 
 ## Arquitetura
