@@ -1,0 +1,7 @@
+# Ficheiros e pastas que não devem ser enviados para a Vercel
+# (documentação interna, esquema da base de dados e testes).
+/CLAUDE.md
+/PLAN.md
+/supabase/
+/tests/
+/docs/
