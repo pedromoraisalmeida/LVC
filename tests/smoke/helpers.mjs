@@ -1,0 +1,63 @@
+// Utilitários partilhados pelos testes de fumo.
+import { expect, test } from '@playwright/test'
+
+// UUID fixos criados por supabase/seed/e2e.sql
+export const SEED = {
+  equipa: { id: 'e2e00000-0000-4000-8000-000000000001', nome: 'E2E Teste' },
+  outraEquipa: { id: 'e2e00000-0000-4000-8000-000000000002', nome: 'E2E Outra Equipa' },
+  // Treino futuro (current_date + 2), sem presenças marcadas pelo seed
+  treinoFuturo: 'e2e00000-0000-4000-8000-0000000000e5',
+  jogoFuturo: 'e2e00000-0000-4000-8000-0000000000e7',
+  eventoOutraEquipa: 'e2e00000-0000-4000-8000-0000000000f1',
+  atleta: 'Atleta Teste Um',
+}
+
+const PAPEIS = {
+  treinador: 'E2E_TREINADOR',
+  coordenador: 'E2E_COORDENADOR',
+  jogador: 'E2E_JOGADOR',
+  admin: 'E2E_ADMIN',
+}
+
+/** Credenciais de um papel, a partir do .env.test. Salta o teste se faltarem. */
+export function credenciais(papel) {
+  const prefixo = PAPEIS[papel]
+  const user = process.env[`${prefixo}_USER`]
+  const password = process.env[`${prefixo}_PASSWORD`]
+  test.skip(!user || !password, `Faltam ${prefixo}_USER/${prefixo}_PASSWORD no .env.test`)
+  return { user, password }
+}
+
+/**
+ * Regista erros da consola e exceções não apanhadas da página.
+ * Chamar antes de navegar; no fim, verificar que a lista está vazia.
+ */
+export function vigiarConsola(page) {
+  const erros = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') erros.push(`console.error: ${msg.text()}`)
+  })
+  page.on('pageerror', (err) => erros.push(`pageerror: ${err.message}`))
+  return erros
+}
+
+/** Faz login pelo formulário e espera pelo dashboard com as equipas carregadas. */
+export async function entrar(page, papel) {
+  const { user, password } = credenciais(papel)
+  await page.goto('/')
+  await expect(page.locator('#loginScreen')).toBeVisible()
+  await page.locator('#username').fill(user)
+  await page.locator('#password').fill(password)
+  await page.locator('#authBtn').click()
+  await expect(page.locator('#dashboardScreen')).toBeVisible()
+  await expect(page.locator('#teamsContainer .loading')).toHaveCount(0)
+}
+
+/** Abre o calendário de uma equipa a partir do dashboard. */
+export async function abrirEquipa(page, nomeEquipa) {
+  const cartao = page.locator('.team-card', { hasText: nomeEquipa })
+  await cartao.getByRole('button', { name: 'Ver Eventos' }).click()
+  await expect(page.locator('#calendarScreen')).toBeVisible()
+  await expect(page.locator('#teamName')).toHaveText(nomeEquipa)
+  await expect(page.locator('#eventsContainer .loading')).toHaveCount(0)
+}

@@ -5,3 +5,8 @@
 /supabase/
 /tests/
 /docs/
+/playwright.config.mjs
+/vitest.config.mjs
+/.env.test.example
+/playwright-report/
+/test-results/
