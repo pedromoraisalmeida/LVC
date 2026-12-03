@@ -4,7 +4,8 @@ Tarefa 0.4 do `PLAN.md`. Fotografia do esquema `public` tal como está hoje, ant
 
 - **Origem:** projeto Supabase de **produção**, SQL Editor, 2026-12-03.
 - **Consulta:** [`consulta-esquema.sql`](consulta-esquema.sql). Só lê o catálogo do Postgres; não lê dados das tabelas.
-- **Ainda em falta:** a mesma consulta no **LVC-dev**, para confirmar que os dois esquemas são iguais (D3).
+- **Alterações posteriores:** depois da consulta foram feitas correções manuais em produção (secção 7). As secções 1 a 5 mostram o estado **antes** dessas correções.
+- **LVC-dev:** ainda não existe. Quando for criado, as migrações deixam os dois ambientes iguais.
 
 Notas de leitura:
 - Todas as colunas `criado_em`/`atualizado_em` são `timestamp without time zone` com `DEFAULT now()`. Não há triggers que atualizem `atualizado_em`.
@@ -129,14 +130,14 @@ Todas são `PERMISSIVE`. "papel `public`" significa que a política se aplica a 
 | `user_teams` | uper_admin_manage_all_user_teams *(sic)* | INSERT | public | super_admin |
 | `user_teams` | super_admin_manage_all_user_teams | UPDATE | public | super_admin |
 | `user_teams` | super_admin_manage_all_user_teams_delete | DELETE | public | super_admin |
-| `athletes` | Ler athletes | SELECT | public | **`true`** |
+| `athletes` | Ler athletes | SELECT | public → **authenticated** (secção 7) | **`true`** |
 | `athletes` | Gerenciar athletes | ALL | public | super_admin |
 | `events` | events_team_member_select | SELECT | public | membro da equipa, ou coordenador de qualquer equipa |
 | `attendances` | attendances_team_member_crud | SELECT | public | membro da equipa do evento, ou coordenador de qualquer equipa |
 | `attendances` | attendances_team_member_insert | INSERT | public | idem (WITH CHECK) |
 | `attendances` | attendances_team_member_update | UPDATE | public | idem (USING e WITH CHECK) |
 | `attendances` | attendances_team_member_delete | DELETE | public | idem |
-| `justifications` | Justifications - Public read | SELECT | public | **`true`** |
+| `justifications` | Justifications - Public read | SELECT | public → **authenticated** (secção 7) | **`true`** |
 | `messages` | messages_team_member_select | SELECT | public | membro da equipa, ou coordenador de qualquer equipa |
 | `messages` | messages_team_member_insert | INSERT | public | membro da equipa, ou coordenador (não verifica `autor_id`) |
 | `messages` | messages_author_only | UPDATE | public | autor, ou coordenador |
@@ -165,9 +166,9 @@ Sem política, o RLS recusa a operação para `anon` e `authenticated`. No caso 
 
 ## 3. Privilégios de tabela
 
-`anon` e `authenticated` têm **todos** os privilégios em todas as tabelas de `public` (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `MAINTAIN`). É o comportamento por omissão do Supabase: o controlo de acesso fica todo no RLS. Não há privilégios por coluna.
+No levantamento, `anon` e `authenticated` tinham **todos** os privilégios em todas as tabelas de `public` (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`, `MAINTAIN`). É o comportamento por omissão do Supabase: o controlo de acesso fica todo no RLS. Não há privilégios por coluna.
 
-O `TRUNCATE` não passa pelo RLS, mas o PostgREST não o expõe. Só seria utilizável com uma ligação SQL direta, que `anon` e `authenticated` não têm.
+O `TRUNCATE` não passa pelo RLS. Foi revogado a 2026-12-03 (secção 7). Os restantes privilégios de `anon` saem na tarefa 2.1.
 
 ---
 
@@ -205,8 +206,8 @@ A publicação `supabase_realtime` **não tem nenhuma tabela**. A subscrição d
 ### Segurança
 
 1. **R2 (mudar o próprio `role`): não acontece hoje.** `users` não tem política de UPDATE, por isso nenhum cliente consegue alterar `users`, nem o próprio registo. A tarefa 2.1 continua necessária para quando se abrir a edição do `nome`.
-2. **`athletes` pode ser lida sem login.** A política `Ler athletes` é `USING (true)` para o papel `public`, que inclui `anon`. Quem tiver a anon key (que vai no `env.js`, público) lê os nomes, números e posições de todas as atletas, que são menores. O mesmo acontece com `justifications`. Como a produção só tem dados de teste, o impacto hoje é baixo, mas isto tem de estar fechado antes de entrarem dados reais (tarefa 2.3, ou uma correção antes).
-3. **O registo público cria contas com papel.** O `handle_new_user` cria uma linha em `users` com `role = 'jogador'` para qualquer conta nova do Auth. Com o registo público ligado, qualquer pessoa com a anon key cria uma conta e passa a ver todos os `users` (emails e papéis). Desligar o registo público no Auth (parte da D5) resolve isto já, sem esperar pela tarefa 2.5.
+2. **`athletes` podia ser lida sem login. Corrigido a 2026-12-03.** A política `Ler athletes` era `USING (true)` para o papel `public`, que inclui `anon`: quem tivesse a anon key (que vai no `env.js`, público) lia os nomes, números e posições de todas as atletas, que são menores. O mesmo acontecia com `justifications`. As duas políticas passaram para `authenticated` (secção 7). Continua a ser `USING (true)`, ou seja, qualquer utilizador com login vê todas as atletas. Isto fica resolvido na tarefa 2.3.
+3. **O registo público criava contas com papel. Desligado a 2026-12-03.** O `handle_new_user` cria uma linha em `users` com `role = 'jogador'` para qualquer conta nova do Auth. Com o registo público ligado, qualquer pessoa com a anon key podia criar uma conta e ver todos os `users` (emails e papéis). O registo está desligado no Auth de produção (secção 7). O trigger continua ativo e é substituído na tarefa 2.1.
 4. **Um coordenador de uma equipa vê e edita tudo.** Em `teams`, `events`, `attendances`, `messages` e `competition_*`, ter `user_teams.role = 'coordenador'` em qualquer equipa dá acesso a todas. Isto bate certo com o plano (o coordenador passa a ser global), mas hoje é atribuído por equipa.
 5. **`messages`: o INSERT não verifica `autor_id = auth.uid()`**, por isso um membro pode publicar em nome de outro. Sai com a tarefa 1.2.
 6. **Um `jogador` pode marcar presenças.** As políticas de `attendances` aceitam qualquer membro da equipa, seja qual for o papel.
@@ -215,7 +216,7 @@ A publicação `supabase_realtime` **não tem nenhuma tabela**. A subscrição d
 
 - **Gestão de utilizadores** (`main.js:1319`, `1344`, `1364`): o INSERT em `users` falha. O `update({ role })` e o `delete()` afetam 0 linhas sem erro, mesmo para o super_admin. O `auth.admin.createUser` também falha com a anon key.
 - **Gestão de equipas:** não é possível criar, editar ou apagar equipas a partir do cliente.
-- **Gestão de eventos** (`main.js:1715`, `1724`, `1750`): falha por falta de políticas **e** por usar a coluna `titulo`, que não existe.
+- **Gestão de eventos** (`main.js:1715`, `1724`, `1750`): `events` só tem política de SELECT, por isso a escrita de eventos **nunca funcionou**. Além disso, o código usa a coluna `titulo`, que não existe.
 - **Gestão de atletas:** só o super_admin consegue escrever. Treinadores e coordenadores não conseguem.
 
 ### Integridade de dados
@@ -229,7 +230,25 @@ A publicação `supabase_realtime` **não tem nenhuma tabela**. A subscrição d
 
 ### Correções ao `PLAN.md`
 
-- Secção 1, "Autenticação": o registo público **cria** linha em `users` (via `handle_new_user`, com `role = 'jogador'`). O que falta é controlo sobre quem se pode registar.
-- Secção 1, "RLS": já se conhece o esquema e as políticas de todas as tabelas (este documento).
-- R2: hoje não é explorável (ver ponto 1 acima).
-- A migração da tarefa 2.1 tem de substituir ou remover o `handle_new_user`, que atribui um papel que vai deixar de existir (`jogador`).
+Aplicadas neste PR:
+- Secção 1, "Autenticação": o registo público **cria** linha em `users` (via `handle_new_user`, com `role = 'jogador'`) e está desligado em produção desde 2026-12-03.
+- Secção 1, "Eventos": a escrita de eventos nunca funcionou (só há política de SELECT).
+- Secção 1, "RLS": já se conhece o esquema e as políticas de todas as tabelas (este documento), incluindo as correções manuais.
+- R1 e R2: atualizados com o que este levantamento mostrou.
+- Tarefa 2.1: revogar os privilégios de `anon`, substituir o `handle_new_user` e versionar as correções manuais numa migração.
+- D3: feita em produção. O LVC-dev ainda não existe.
+
+---
+
+## 7. Alterações manuais em produção (2026-12-03)
+
+Feitas à mão no SQL Editor e no painel do Supabase, **depois** do levantamento. Ainda não estão versionadas: a migração da tarefa 2.1 tem de as incluir, para que o LVC-dev fique igual a produção.
+
+| Alteração | Antes | Depois |
+|---|---|---|
+| Política `Ler athletes` (`athletes`, SELECT) | papel `public` (inclui `anon`) | papel `authenticated` |
+| Política `Justifications - Public read` (`justifications`, SELECT) | papel `public` (inclui `anon`) | papel `authenticated` |
+| Privilégio `TRUNCATE` | concedido a `anon` e `authenticated` em todas as tabelas de `public` | revogado |
+| Registo público no Auth | ligado | desligado |
+
+Para confirmar, basta voltar a correr `consulta-esquema.sql`. As secções `05_politicas_rls` e `06_privilegios_tabela` devem refletir a tabela acima. O registo público não aparece na consulta, porque é uma definição do Auth e não do Postgres.
