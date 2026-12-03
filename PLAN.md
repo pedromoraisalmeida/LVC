@@ -35,8 +35,8 @@ As tarefas marcadas com **★** nas tabelas da secção 4 fazem parte deste marc
 
 | Área | Estado atual (código) | Diferença para o pedido |
 |---|---|---|
-| Autenticação | Username convertido em `${username}@LVC.local` (`main.js`, `handleAuth`). O registo público ("Criar nova") cria a conta no Auth mas não cria linha em `users`, o que deixa contas sem papel. | Remover o registo público; contas criadas só por coordenador ou super_admin. |
-| Criação de utilizadores | `createUser` chama `auth.admin.createUser` no browser. Com a anon key falha sempre; só funcionaria com a service_role key no browser. `deleteUser` só apaga `public.users`, não o Auth. `editUser` aceita qualquer papel escrito num `prompt()`. | Edge Function no servidor. É preciso confirmar se a RLS de `users` deixa um utilizador mudar o próprio `role`. |
+| Autenticação | Username convertido em `${username}@LVC.local` (`main.js`, `handleAuth`). O registo público ("Criar nova") está aberto: o trigger `handle_new_user` cria a linha em `users` com `role = 'jogador'` para qualquer conta nova (ver `docs/esquema-atual.md`). | Remover o registo público; contas criadas só por coordenador ou super_admin. |
+| Criação de utilizadores | `createUser` chama `auth.admin.createUser` no browser. Com a anon key falha sempre; só funcionaria com a service_role key no browser. `deleteUser` só apaga `public.users`, não o Auth. `editUser` aceita qualquer papel escrito num `prompt()`. | Edge Function no servidor. Hoje `users` não tem políticas de escrita, por isso criar, editar e apagar falham sempre no cliente. |
 | Papéis | `users.role` é global (só o `super_admin` é usado). `user_teams.role` é por equipa (`jogador`, `treinador`, `coordenador`). | O coordenador passa a ser global (e pode também treinar uma equipa); o treinador fica associado a equipas; o `jogador` desaparece. |
 | Equipas | `teams`: `name`, `escalao` (texto livre), `descricao`, `ativo`. Não há estado, proponente, aprovação nem época. A RLS foi corrigida a 28/11 (`teams_accessible` + `teams_super_admin_select`). | Época, estados, proposta e aprovação, 2 treinadores, escalões de uma lista fixa. |
 | Atletas | `athletes`: `nome`, `numero`, `posicao`, `team_id`, presas a uma equipa. | Pessoa separada da inscrição por época; contacto do EE; dados mínimos; histórico entre épocas e escalões. |
@@ -45,7 +45,7 @@ As tarefas marcadas com **★** nas tabelas da secção 4 fazem parte deste marc
 | Relatório | Escreve-se `ausente` mas conta-se `falta`, por isso as faltas aparecem sempre a 0. O filtro `.eq('events.team_id', …)` sobre a relação embebida, sem `!inner`, não filtra por equipa nem por período. "Mês Atual" são os últimos 30 dias. As datas são calculadas em UTC. A exportação é só um placeholder. | Grelha, dashboards por papel, exportação para Excel e PDF. |
 | Chat, DMs, classificações | Código existe, mas os botões estão escondidos (TODO em `showCalendar`). | Remover. |
 | Segurança do frontend | Dados inseridos no HTML com `innerHTML` sem escapar (nomes, descrições, mensagens), o que permite XSS. | Escapar ou usar `textContent`. |
-| RLS | Só conheço as políticas de `teams`. O esquema e as restantes políticas não estão no repositório. | Esquema e políticas versionados em `supabase/migrations/`. |
+| RLS | Documentado em `docs/esquema-atual.md` (tarefa 0.4). `athletes` e `justifications` são legíveis sem login; `users`, `teams` e `events` não têm políticas de escrita. | Esquema e políticas versionados em `supabase/migrations/`. |
 | Estrutura | `main.js` com cerca de 2000 linhas, script clássico, supabase-js do CDN sem versão fixa, sem testes. | Módulos ES + Vite, dependências com versão fixa, testes de fumo. |
 
 ---
@@ -259,7 +259,7 @@ Integração com resultados e classificações da federação ou associação re
 
 **Riscos**
 - **R1. Esquema real desconhecido.** A tarefa 0.4 tem de vir antes da Fase 2.
-- **R2. Escalada de privilégios.** Se a RLS atual de `users` deixar um utilizador alterar o próprio registo, qualquer pessoa passa a `super_admin`. Verificar na 0.4; a 2.1 fecha o problema.
+- **R2. Escalada de privilégios.** Verificado na 0.4: hoje `users` não tem política de UPDATE, por isso ninguém altera o próprio `role`. A 2.1 tem de manter isto quando abrir a edição do `nome` (privilégios por coluna).
 - **R3. Esquema e código dessincronizados em produção.** Até ao lançamento é aceitável, porque a produção não está em uso e recebe as migrações em lote. Depois do lançamento: migração antes do merge e compatível com o código anterior.
 - **R4. Dados de menores (RGPD).** Dados mínimos, sem texto livre, RLS por equipa, anonimização no fecho de época. Depende da validação da A5.
 - **R5. Login por username com `@LVC.local`.** Não há recuperação de password por email. Mitigação: reposição pelo coordenador através da Edge Function.
