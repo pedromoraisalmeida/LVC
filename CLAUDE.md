@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Visão geral
 
-"Lousã Volei" (LVC): app web de gestão de equipas de voleibol (eventos/calendário, presenças, classificações, chat de equipa, mensagens diretas, gestão de utilizadores, relatório de assiduidade). Frontend em JavaScript puro, sem framework e sem bundling; o backend é Supabase (Auth, Postgres, Realtime). UI e comentários em português.
+"Lousã Volei" (LVC): app web de gestão de equipas de voleibol (eventos/calendário, presenças, gestão de utilizadores, relatório de assiduidade). Frontend em JavaScript puro, sem framework e sem bundling; o backend é Supabase (Auth, Postgres). UI e comentários em português.
 
 ## Executar localmente
 
@@ -25,20 +25,19 @@ Atenção a dois pontos:
 
 ## Arquitetura
 
-- **`index.html`**: todos os ecrãs são `<div class="screen">` estáticos (login, dashboard, calendário, detalhes do evento, presenças, classificações, chat, DMs, gestão de utilizadores, gestão de eventos, relatório de assiduidade). O cliente Supabase vem do CDN (`window.supabase`), não do npm.
-- **`main.js`**: toda a lógica da app (cerca de 2000 linhas), carregada como script clássico (não é módulo ES). As funções são chamadas a partir de atributos `onclick`/`onsubmit` inline, por isso têm de ser globais (declarações de função de topo ou `window.fn = ...`). Se converteres o ficheiro para módulo, partem-se todos os handlers inline.
-  - Estado global em variáveis de topo: `currentUser`, `userTeams`, `selectedTeam`, `chatSubscription`, `editingEventId`, `reportData`.
+- **`index.html`**: todos os ecrãs são `<div class="screen">` estáticos (login, dashboard, calendário, detalhes do evento, presenças, gestão de utilizadores, gestão de eventos, relatório de assiduidade). O cliente Supabase vem do CDN (`window.supabase`), não do npm.
+- **`main.js`**: toda a lógica da app (cerca de 1600 linhas), carregada como script clássico (não é módulo ES). As funções são chamadas a partir de atributos `onclick`/`onsubmit` inline, por isso têm de ser globais (declarações de função de topo ou `window.fn = ...`). Se converteres o ficheiro para módulo, partem-se todos os handlers inline.
+  - Estado global em variáveis de topo: `currentUser`, `userTeams`, `selectedTeam`, `editingEventId`, `reportData`.
   - Navegação: `showScreen(screenId)` esconde todos os ecrãs e mostra um. Ao adicionar um ecrã novo, acrescenta o id à lista `allScreens` dentro de `showScreen`.
   - O padrão habitual é `showX()` (mudar de ecrã) seguido de `loadX()` (consulta ao Supabase e renderização via template strings em `innerHTML`).
   - Existem helpers de debug `window.test*` (ex.: `testConnection`, `testGetMyTeams`) para usar na consola do browser.
 
 ## Modelo de dados e autenticação (Supabase)
 
-- Tabelas usadas: `users`, `teams`, `user_teams` (ligação utilizador↔equipa com `role`), `events`, `athletes`, `attendances`, `justifications`, `messages`, `competition_series`, `competition_standings`. O esquema atual (tabelas, colunas, políticas RLS, privilégios e triggers) está documentado em `docs/esquema-atual.md`, e a consulta para o voltar a levantar em `docs/consulta-esquema.sql`. Ainda não há migrações versionadas.
+- Tabelas usadas pelo frontend: `users`, `teams`, `user_teams` (ligação utilizador↔equipa com `role`), `events`, `athletes`, `attendances`, `justifications`. As tabelas `messages`, `competition_series` e `competition_standings` ainda existem na base de dados, mas já não são usadas (saem numa migração da Fase 2). O esquema atual (tabelas, colunas, políticas RLS, privilégios e triggers) está documentado em `docs/esquema-atual.md`, e a consulta para o voltar a levantar em `docs/consulta-esquema.sql`. Ainda não há migrações versionadas.
 - As presenças e o relatório de assiduidade baseiam-se na tabela `athletes`, não em `users` (houve uma migração recente nesse sentido).
 - Autenticação por username: o username é convertido em `${username}@LVC.local` antes de chamar o Supabase Auth.
-- Papéis: `super_admin` (global, em `users.role`; dá acesso ao ecrã de gestão), e `coordenador`, `treinador` e `jogador` (por equipa, em `user_teams.role`). Um `jogador` só pode enviar DMs a treinadores e coordenadores.
-- O chat de equipa usa Supabase Realtime (`supabaseClient.channel(...)`) e tem de fazer unsubscribe no logout.
+- Papéis: `super_admin` (global, em `users.role`; dá acesso ao ecrã de gestão), e `coordenador`, `treinador` e `jogador` (por equipa, em `user_teams.role`).
 - A criação de utilizadores chama `supabaseClient.auth.admin.createUser`, o que exige a service role key e por isso não funciona com a anon key no browser.
 
 ## Convenções
