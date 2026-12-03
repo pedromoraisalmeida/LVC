@@ -32,7 +32,7 @@ Atenção a dois pontos:
 
 ## Modelo de dados e autenticação (Supabase)
 
-- Tabelas usadas: `users`, `teams`, `user_teams` (ligação utilizador↔equipa com `role`), `events`, `athletes`, `attendances`, `justifications`, `messages`, `competition_series`, `competition_standings`. O esquema e as políticas RLS não estão neste repositório.
+- Tabelas usadas: `users`, `teams`, `user_teams` (ligação utilizador↔equipa com `role`), `events`, `athletes`, `attendances`, `justifications`, `messages`, `competition_series`, `competition_standings`. O esquema atual (tabelas, colunas, políticas RLS, privilégios e triggers) está documentado em `docs/esquema-atual.md`, e a consulta para o voltar a levantar em `docs/consulta-esquema.sql`. Ainda não há migrações versionadas.
 - As presenças e o relatório de assiduidade baseiam-se na tabela `athletes`, não em `users` (houve uma migração recente nesse sentido).
 - Autenticação por username: o username é convertido em `${username}@LVC.local` antes de chamar o Supabase Auth.
 - Papéis: `super_admin` (global, em `users.role`; dá acesso ao ecrã de gestão), e `coordenador`, `treinador` e `jogador` (por equipa, em `user_teams.role`). Um `jogador` só pode enviar DMs a treinadores e coordenadores.
