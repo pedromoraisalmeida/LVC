@@ -1,8 +1,9 @@
 console.log("✅ Lousã Volei App iniciada");
 
-// Cliente Supabase: criado em src/supabase.js (módulo) a partir de import.meta.env.
-// Ponte temporária até a tarefa 1.4 converter este ficheiro para módulo.
-const supabaseClient = window.supabaseClient
+// Este ficheiro é um módulo ES (tarefa 1.4). As funções chamadas pelos handlers
+// inline (onclick, onsubmit, ...) são expostas em window no fim do ficheiro.
+import { supabaseClient } from './src/supabase.js'
+import { calculatePeriodDates } from './src/relatorio/periodos.js'
 
 // Estado da app
 let isSignUp = false
@@ -1431,32 +1432,6 @@ async function loadAttendanceReport() {
   }
 }
 
-// Calcular datas do período
-function calculatePeriodDates(period) {
-  const today = new Date()
-  let start = new Date()
-
-  switch(period) {
-    case 'semana':
-      start.setDate(today.getDate() - 7)
-      break
-    case 'mes':
-      start.setMonth(today.getMonth() - 1)
-      break
-    case 'trimestre':
-      start.setMonth(today.getMonth() - 3)
-      break
-    case 'ano':
-      start.setFullYear(today.getFullYear() - 1)
-      break
-  }
-
-  return {
-    start: start.toISOString().split('T')[0],
-    end: today.toISOString().split('T')[0]
-  }
-}
-
 // Calcular estatísticas
 function calculateStats() {
   try {
@@ -1633,6 +1608,32 @@ function renderTable() {
 window.exportToExcel = function() {
   alert('📥 Exportação para Excel - Em desenvolvimento!')
 }
+
+// ============= HANDLERS INLINE =============
+// Os atributos onclick/onsubmit do index.html e dos templates acima só veem
+// globais, e as funções de topo de um módulo não o são. Ao chamar uma função
+// nova a partir de um handler inline, acrescenta-a aqui (o teste
+// tests/smoke/build.spec.mjs falha se faltar alguma).
+Object.assign(window, {
+  createUser,
+  deleteEvent,
+  deleteUser,
+  editEvent,
+  editUser,
+  editUserTeams,
+  goToCalendar,
+  goToDashboard,
+  loadAttendanceReport,
+  loadUsersList,
+  saveEvent,
+  saveUserTeams,
+  showAttendance,
+  showAttendanceReport,
+  showCalendar,
+  showCreateUserForm,
+  showEventManagement,
+  updateAttendance,
+})
 
 // ============= INICIALIZAÇÃO =============
 // Inicializa a app quando a página carrega
