@@ -6,7 +6,6 @@
   <title>Lousã Volei - App de Gestão</title>
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
   <!-- SCREEN 1: LOGIN -->
@@ -295,7 +294,9 @@
     </div>
   </div>
 
-  <script src="env.js"></script>
-  <script src="main.js"></script>
+  <!-- Ordem importante: o módulo cria window.supabaseClient antes de o main.js
+       correr (módulos e scripts defer executam pela ordem do documento). -->
+  <script type="module" src="/src/supabase.js"></script>
+  <script defer src="/main.js"></script>
 </body>
 </html>

@@ -1,15 +1,8 @@
 console.log("✅ Lousã Volei App iniciada");
 
-// Variáveis de ambiente
-const supabaseUrl = window.ENV?.SUPABASE_URL || ''
-const supabaseKey = window.ENV?.SUPABASE_KEY || ''
-
-console.log("Supabase URL:", supabaseUrl ? "✅" : "❌")
-console.log("Supabase Key:", supabaseKey ? "✅" : "❌")
-
-// Inicializar Supabase (via CDN)
-const { createClient } = window.supabase
-const supabaseClient = createClient(supabaseUrl, supabaseKey)
+// Cliente Supabase: criado em src/supabase.js (módulo) a partir de import.meta.env.
+// Ponte temporária até a tarefa 1.4 converter este ficheiro para módulo.
+const supabaseClient = window.supabaseClient
 
 // Estado da app
 let isSignUp = false

@@ -13,8 +13,7 @@ export function carregarMain() {
   const silencioso = { log() {}, warn() {}, error() {}, info() {} }
   const ctx = {
     console: silencioso,
-    ENV: { SUPABASE_URL: 'http://localhost', SUPABASE_KEY: 'teste' },
-    supabase: { createClient: () => ({}) },
+    supabaseClient: {},
     addEventListener() {},
     document: { addEventListener() {} },
   }

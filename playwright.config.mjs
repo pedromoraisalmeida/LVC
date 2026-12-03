@@ -46,7 +46,9 @@ export default defineConfig({
   ],
   webServer: usarServidorLocal
     ? {
-        command: 'node tests/support/servidor.mjs',
+        // Testa sempre o build de produção (dist/), não o servidor de desenvolvimento.
+        command: 'npx vite build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
+        timeout: 120_000,
         url: baseURL,
         reuseExistingServer: !process.env.CI,
       }
