@@ -41,10 +41,14 @@ export function vigiarConsola(page) {
   return erros
 }
 
-/** Faz login pelo formulário e espera pelo dashboard com as equipas carregadas. */
-export async function entrar(page, papel) {
+/**
+ * Faz login pelo formulário e espera pelo dashboard com as equipas carregadas.
+ * Com { navegar: false } usa o ecrã de login já aberto, sem recarregar a página
+ * (ex.: depois de um logout no mesmo separador).
+ */
+export async function entrar(page, papel, { navegar = true } = {}) {
   const { user, password } = credenciais(papel)
-  await page.goto('/')
+  if (navegar) await page.goto('/')
   await expect(page.locator('#loginScreen')).toBeVisible()
   await page.locator('#username').fill(user)
   await page.locator('#password').fill(password)

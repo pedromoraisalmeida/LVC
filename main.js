@@ -147,21 +147,15 @@ async function showDashboard() {
     document.getElementById('userEmail').textContent = currentUser.email
   }
 
+  // O botão de gestão pode ter ficado de uma sessão anterior no mesmo separador
+  // (o logout não recarrega a página): tira-se já e só volta se for super_admin.
+  document.getElementById('managementBtn')?.remove()
+
   // Carregar equipas
   await loadUserTeams()
 
   // Adicionar botão de gestão se for super_admin
-  const userRole = userTeams.length > 0 ? userTeams[0].role : null
-  const currentUserRole = currentUser ? currentUser.user_metadata?.role : null
-
-  // Verificar role via BD (melhor abordagem)
-  const { data: userData } = await supabaseClient
-    .from('users')
-    .select('role')
-    .eq('id', currentUser.id)
-    .single()
-
-  if (userData && userData.role === 'super_admin') {
+  if (await isSuperAdmin()) {
     const header = document.querySelector('#dashboardScreen .header')
     if (!document.getElementById('managementBtn')) {
       const btn = document.createElement('button')
@@ -731,8 +725,25 @@ async function updateAttendance(eventId, athleteId, status, justificationId) {
 
 // ============= GESTÃO DE UTILIZADORES (Super Admin) =============
 
+// users.role do utilizador atual (o RLS deixa qualquer autenticado ler users).
+async function isSuperAdmin() {
+  if (!currentUser) return false
+  const { data } = await supabaseClient
+    .from('users')
+    .select('role')
+    .eq('id', currentUser.id)
+    .single()
+  return data?.role === 'super_admin'
+}
+
 // Mostrar screen de gestão
 async function showManagement() {
+  // Só para super_admin. É uma proteção da interface: quem impede as alterações
+  // é o RLS (docs/esquema-atual.md).
+  if (!(await isSuperAdmin())) {
+    await showDashboard()
+    return
+  }
   showScreen('managementScreen')
   await loadUsersList()
 }

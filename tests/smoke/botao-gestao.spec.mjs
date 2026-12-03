@@ -1,0 +1,23 @@
+// O botão "Gestão" do dashboard só pode aparecer ao super_admin, mesmo quando
+// outro utilizador entra no mesmo separador depois de um logout (a app não
+// recarrega a página ao sair).
+import { expect, test } from '@playwright/test'
+import { entrar, vigiarConsola } from './helpers.mjs'
+
+test.describe('Botão Gestão', () => {
+  test('não fica visível para o treinador depois de um logout do admin', { tag: '@readonly' }, async ({ page }) => {
+    const erros = vigiarConsola(page)
+
+    await entrar(page, 'admin')
+    await expect(page.locator('#managementBtn')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sair' }).click()
+    await expect(page.locator('#loginScreen')).toBeVisible()
+
+    await entrar(page, 'treinador', { navegar: false })
+    await expect(page.locator('#managementBtn')).toHaveCount(0)
+
+    await page.waitForLoadState('networkidle')
+    expect(erros).toEqual([])
+  })
+})
