@@ -1,5 +1,18 @@
 {
   "name": "summercup-app",
   "version": "0.1.0",
-  "description": "App de Gestão de Equipa de Voleibol"
+  "description": "App de Gestão de Equipa de Voleibol",
+  "private": true,
+  "scripts": {
+    "test:smoke": "playwright test",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.112.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "vite": "^5.0.0",
+    "vitest": "3.2.4"
+  }
 }

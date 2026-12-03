@@ -8,7 +8,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Executar localmente
 
-Não há passo de build, linter nem testes. Os ficheiros são servidos tal como estão.
+Não há passo de build nem linter. Os ficheiros são servidos tal como estão.
+
+Testes (ver `tests/README.md`): `npm run test:unit` (Vitest) e `npm run test:smoke` (Playwright contra o LVC-dev; precisa de `.env.test`). O `.env.test` tem credenciais do LVC-dev: não o leias nem mostres o conteúdo.
 
 1. O `index.html` carrega `env.js` (não está versionado), que tem de definir `window.ENV = { SUPABASE_URL, SUPABASE_KEY }`. Para o gerar a partir das variáveis de ambiente (usar só um projeto Supabase de desenvolvimento):
    ```
