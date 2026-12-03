@@ -1379,7 +1379,8 @@ async function editUserTeams(userId, userEmail) {
   try {
     const container = document.getElementById('usersListContainer')
 
-    // Carregar todas as equipas (sem RLS para super_admin conseguir ver todas)
+    // Carregar todas as equipas. Passa pelo RLS: o super_admin vê todas graças à
+    // política teams_super_admin_select (ver docs/esquema-atual.md).
     const { data: teams, error: teamsError } = await supabaseClient
       .from('teams')
       .select('id, name')
