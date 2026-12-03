@@ -23,6 +23,7 @@ O LVC-dev tem de ter a migração base e o seed aplicados (`supabase/migrations/
 - `tests/support/servidor.mjs` serve a raiz do repositório na porta 4173 e gera o `/env.js` em memória a partir de `VITE_SUPABASE_URL`/`VITE_SUPABASE_KEY`. Não escreve o `env.js` em disco.
 - Os testes que escrevem dados (hoje só `presencas.spec.mjs`) **não** têm a tag `@readonly`. Correm um de cada vez (`workers: 1`) e deixam os dados como estavam.
 - Um teste sem credenciais para o papel de que precisa é saltado (skip), com a indicação da variável em falta.
+- Alguns testes de fumo verificam valores exatos do seed (ex.: cartões do relatório de assiduidade). Valores que a app mostra mal hoje estão marcados `DEFEITO CONHECIDO` no código do teste: o teste descreve o comportamento atual, e muda quando o defeito for corrigido.
 - Depois de uma falha: relatório em `playwright-report/` (`npx playwright show-report`) e traces em `test-results/`.
 
 ## Testes unitários sobre o `main.js`

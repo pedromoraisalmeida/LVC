@@ -50,7 +50,9 @@ export async function entrar(page, papel) {
   await page.locator('#password').fill(password)
   await page.locator('#authBtn').click()
   await expect(page.locator('#dashboardScreen')).toBeVisible()
-  await expect(page.locator('#teamsContainer .loading')).toHaveCount(0)
+  // A app usa a classe .loading também para "Nenhuma equipa associada" e para
+  // erros, por isso espera-se só que desapareça o "Carregando equipas...".
+  await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
 }
 
 /** Abre o calendário de uma equipa a partir do dashboard. */
