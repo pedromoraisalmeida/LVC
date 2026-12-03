@@ -29,7 +29,6 @@ Atenção a dois pontos:
   - Navegação: `showScreen(screenId)` esconde todos os ecrãs e mostra um. Ao adicionar um ecrã novo, acrescenta o id à lista `allScreens` dentro de `showScreen`.
   - O padrão habitual é `showX()` (mudar de ecrã) seguido de `loadX()` (consulta ao Supabase e renderização via template strings em `innerHTML`).
   - Existem helpers de debug `window.test*` (ex.: `testConnection`, `testGetMyTeams`) para usar na consola do browser.
-- **`api.js`**: módulo ES que não é carregado pelo `index.html`, ou seja, é código morto/rascunho. As funções de eventos referem um `supabase` global que não existe. A lógica real está toda em `main.js`.
 
 ## Modelo de dados e autenticação (Supabase)
 
