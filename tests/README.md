@@ -20,7 +20,9 @@ O LVC-dev tem de ter a migração base e o seed aplicados (`supabase/migrations/
 
 ## Como funcionam
 
-- `tests/support/servidor.mjs` serve a raiz do repositório na porta 4173 e gera o `/env.js` em memória a partir de `VITE_SUPABASE_URL`/`VITE_SUPABASE_KEY`. Não escreve o `env.js` em disco.
+- O Playwright faz `vite build` e serve o `dist/` com `vite preview` na porta 4173: os testes correm sempre contra o build de produção. O Vite lê `VITE_SUPABASE_URL`/`VITE_SUPABASE_KEY` do ambiente, que o `playwright.config.mjs` carrega do `.env.test`. Se já houver um servidor na 4173, fora de CI é reutilizado: parar o servidor antigo para testar um build novo.
+- `build.spec.mjs` verifica que todos os handlers inline (`onclick`, `onsubmit`, ...) do `index.html` e dos templates do `main.js` existem como funções globais, e que a app não pede `env.js` nem o CDN.
+- Para testar contra o servidor de desenvolvimento: `npm run dev` (com as variáveis no ambiente) e `BASE_URL=http://127.0.0.1:3000 npm run test:smoke`.
 - Os testes que escrevem dados (hoje só `presencas.spec.mjs`) **não** têm a tag `@readonly`. Correm um de cada vez (`workers: 1`) e deixam os dados como estavam.
 - Um teste sem credenciais para o papel de que precisa é saltado (skip), com a indicação da variável em falta.
 - Alguns testes de fumo verificam valores exatos do seed (ex.: cartões do relatório de assiduidade). Valores que a app mostra mal hoje estão marcados `DEFEITO CONHECIDO` no código do teste: o teste descreve o comportamento atual, e muda quando o defeito for corrigido.
