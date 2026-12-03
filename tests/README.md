@@ -28,6 +28,6 @@ O LVC-dev tem de ter a migração base e o seed aplicados (`supabase/migrations/
 - Alguns testes de fumo verificam valores exatos do seed (ex.: cartões do relatório de assiduidade). Valores que a app mostra mal hoje estão marcados `DEFEITO CONHECIDO` no código do teste: o teste descreve o comportamento atual, e muda quando o defeito for corrigido.
 - Depois de uma falha: relatório em `playwright-report/` (`npx playwright show-report`) e traces em `test-results/`.
 
-## Testes unitários sobre o `main.js`
+## Testes unitários
 
-O `main.js` ainda é um script clássico. `tests/unit/support/carregar-main.mjs` avalia-o num contexto isolado do Node para testar as funções de topo. Os testes em `periodos.test.mjs` descrevem o comportamento **atual**, incluindo defeitos conhecidos (marcados `DEFEITO CONHECIDO`). Quando esse código for substituído, os testes passam a importar os módulos novos.
+Os testes importam diretamente os módulos de `src/`. Os testes em `periodos.test.mjs` (sobre `src/relatorio/periodos.js`) descrevem o comportamento **atual**, incluindo defeitos conhecidos (marcados `DEFEITO CONHECIDO`). Quando esse código for substituído, os testes passam a importar os módulos novos.

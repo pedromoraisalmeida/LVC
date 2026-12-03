@@ -294,9 +294,7 @@
     </div>
   </div>
 
-  <!-- Ordem importante: o módulo cria window.supabaseClient antes de o main.js
-       correr (módulos e scripts defer executam pela ordem do documento). -->
-  <script type="module" src="/src/supabase.js"></script>
-  <script defer src="/main.js"></script>
+  <!-- O main.js é um módulo ES e importa o cliente Supabase (src/supabase.js). -->
+  <script type="module" src="/main.js"></script>
 </body>
 </html>

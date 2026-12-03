@@ -1,9 +1,8 @@
 // Cliente Supabase, criado a partir das variáveis do Vite (import.meta.env).
 //
-// PONTE TEMPORÁRIA (tarefa 1.3): o main.js ainda é um script clássico e não
-// pode importar módulos, por isso o cliente fica também em window.supabaseClient.
-// Este módulo corre antes do main.js (ver a ordem dos scripts no index.html).
-// Na tarefa 1.4 o main.js passa a importar o cliente e a atribuição a window sai.
+// O código da app importa o cliente deste módulo. Fica também em
+// window.supabaseClient para os testes de fumo (page.evaluate) e para os
+// helpers de debug na consola do browser.
 import { createClient } from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
