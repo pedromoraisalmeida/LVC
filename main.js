@@ -4,6 +4,7 @@ console.log("✅ Lousã Volei App iniciada");
 // inline (onclick, onsubmit, ...) são expostas em window no fim do ficheiro.
 import { supabaseClient } from './src/supabase.js'
 import { calculatePeriodDates } from './src/relatorio/periodos.js'
+import { escapeHtml, jsArg } from './src/ui/escape.js'
 
 // Estado da app
 let isSignUp = false
@@ -251,18 +252,18 @@ async function loadUserTeams() {
     // Render teams
     teamsContainer.innerHTML = userTeams.map(ut => `
       <div class="team-card">
-        <h3>${ut.team.name}</h3>
-        <span class="team-badge">${ut.team.escalao}</span>
+        <h3>${escapeHtml(ut.team.name)}</h3>
+        <span class="team-badge">${escapeHtml(ut.team.escalao)}</span>
         <div class="team-info">
-          <div><strong>Papel:</strong> ${ut.role}</div>
+          <div><strong>Papel:</strong> ${escapeHtml(ut.role)}</div>
           <div><strong>Status:</strong> ${ut.team.ativo ? '✅ Ativo' : '❌ Inativo'}</div>
         </div>
-        <button class="btn-select" onclick="showCalendar('${ut.team_id}')">Ver Eventos</button>
+        <button class="btn-select" onclick="showCalendar(${jsArg(ut.team_id)})">Ver Eventos</button>
       </div>
     `).join('')
   } catch (error) {
     console.error('❌ Erro ao carregar equipas:', error.message)
-    document.getElementById('teamsContainer').innerHTML = `<p class="loading">❌ Erro: ${error.message}</p>`
+    document.getElementById('teamsContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
 }
 
@@ -297,17 +298,17 @@ async function loadTeamEvents(teamId) {
 
       const eventId = event.id
       return `
-        <div class="event-card" data-event-id="${eventId}" style="cursor: pointer;">
+        <div class="event-card" data-event-id="${escapeHtml(eventId)}" style="cursor: pointer;">
           <div class="event-header">
-            <span class="event-type ${event.tipo}">${event.tipo === 'treino' ? '🏋️ Treino' : '🎯 Jogo'}</span>
+            <span class="event-type ${escapeHtml(event.tipo)}">${event.tipo === 'treino' ? '🏋️ Treino' : '🎯 Jogo'}</span>
             <span class="event-date">${dataFormatada}</span>
           </div>
           <div class="event-details">
-            <div><strong>Hora:</strong> ${event.hora || 'N/A'}</div>
-            <div><strong>Local:</strong> ${event.local || 'N/A'}</div>
-            ${event.descricao ? `<div><strong>Descrição:</strong> ${event.descricao}</div>` : ''}
+            <div><strong>Hora:</strong> ${escapeHtml(event.hora || 'N/A')}</div>
+            <div><strong>Local:</strong> ${escapeHtml(event.local || 'N/A')}</div>
+            ${event.descricao ? `<div><strong>Descrição:</strong> ${escapeHtml(event.descricao)}</div>` : ''}
           </div>
-          ${event.oponente ? `<div class="event-opponent">vs ${event.oponente}</div>` : ''}
+          ${event.oponente ? `<div class="event-opponent">vs ${escapeHtml(event.oponente)}</div>` : ''}
         </div>
       `
     }).join('')
@@ -325,7 +326,7 @@ async function loadTeamEvents(teamId) {
     })
   } catch (error) {
     console.error('❌ Erro ao carregar eventos:', error.message)
-    document.getElementById('eventsContainer').innerHTML = `<p class="loading">❌ Erro: ${error.message}</p>`
+    document.getElementById('eventsContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
 }
 
@@ -355,7 +356,7 @@ async function loadEventDetails(eventId) {
     const typeDisplay = event.tipo === 'treino' ? '🏋️ Treino' : '🎯 Jogo'
 
     let html = `
-      <span class="event-type ${event.tipo}">${typeDisplay}</span>
+      <span class="event-type ${escapeHtml(event.tipo)}">${typeDisplay}</span>
       <h2>${event.tipo === 'treino' ? 'Treino' : 'Jogo'}</h2>
 
       <div class="detail-section">
@@ -365,11 +366,11 @@ async function loadEventDetails(eventId) {
         </div>
         <div class="detail-row">
           <label>Hora</label>
-          <value>${event.hora || 'N/A'}</value>
+          <value>${escapeHtml(event.hora || 'N/A')}</value>
         </div>
         <div class="detail-row">
           <label>Local</label>
-          <value>${event.local || 'N/A'}</value>
+          <value>${escapeHtml(event.local || 'N/A')}</value>
         </div>
       </div>
     `
@@ -379,7 +380,7 @@ async function loadEventDetails(eventId) {
         <div class="detail-section">
           <div class="detail-row">
             <label>Adversário</label>
-            <value>${event.oponente}</value>
+            <value>${escapeHtml(event.oponente)}</value>
           </div>
         </div>
       `
@@ -389,7 +390,7 @@ async function loadEventDetails(eventId) {
       html += `
         <div class="detail-section">
           <label>Descrição</label>
-          <p style="margin-top: 10px; color: var(--text-light);">${event.descricao}</p>
+          <p style="margin-top: 10px; color: var(--text-light);">${escapeHtml(event.descricao)}</p>
         </div>
       `
     }
@@ -403,12 +404,12 @@ async function loadEventDetails(eventId) {
             <div class="sets-display">
               <div class="team-set">
                 <div class="set-label">Nós</div>
-                <div class="set-value">${event.sets_nós}</div>
+                <div class="set-value">${escapeHtml(event.sets_nós)}</div>
               </div>
               <div class="set-divider">×</div>
               <div class="team-set">
-                <div class="set-label">${event.oponente || 'Adversário'}</div>
-                <div class="set-value">${event.sets_oponente}</div>
+                <div class="set-label">${escapeHtml(event.oponente || 'Adversário')}</div>
+                <div class="set-value">${escapeHtml(event.sets_oponente)}</div>
               </div>
             </div>
           </div>
@@ -418,7 +419,7 @@ async function loadEventDetails(eventId) {
 
     html += `
       <div style="display: flex; gap: 10px; margin-top: 30px;">
-        <button class="btn-primary" style="flex: 1;" onclick="showAttendance('${event.id}')">📋 Ver Presenças</button>
+        <button class="btn-primary" style="flex: 1;" onclick="showAttendance(${jsArg(event.id)})">📋 Ver Presenças</button>
         <button class="btn-primary" style="flex: 1; background: var(--primary-dark);" onclick="goToCalendar()">← Voltar</button>
       </div>
     `
@@ -426,7 +427,7 @@ async function loadEventDetails(eventId) {
     container.innerHTML = html
   } catch (error) {
     console.error('❌ Erro ao carregar detalhes:', error.message)
-    document.getElementById('eventDetailsContainer').innerHTML = `<p class="loading">❌ Erro: ${error.message}</p>`
+    document.getElementById('eventDetailsContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
 }
 
@@ -606,37 +607,37 @@ async function loadAttendance(eventId) {
     const html = `
       <h2>${eventData.tipo === 'treino' ? '🏋️ Presenças - Treino' : '🎯 Presenças - Jogo'}</h2>
       <p style="color: var(--text-light); margin-bottom: 20px;">
-        ${new Date(eventData.data).toLocaleDateString('pt-PT')} ${eventData.oponente ? `vs ${eventData.oponente}` : ''}
+        ${new Date(eventData.data).toLocaleDateString('pt-PT')} ${eventData.oponente ? `vs ${escapeHtml(eventData.oponente)}` : ''}
       </p>
       <div class="attendance-list">
         ${athletesData.map(athlete => {
           const attendance = attendanceMap[athlete.id] || { status: 'não_marcado', justification_id: null }
           const justificationOptions = justificationsData.map(j =>
-            `<option value="${j.id}" ${attendance.justification_id === j.id ? 'selected' : ''}>${j.tipo}</option>`
+            `<option value="${escapeHtml(j.id)}" ${attendance.justification_id === j.id ? 'selected' : ''}>${escapeHtml(j.tipo)}</option>`
           ).join('')
 
           return `
             <div class="attendance-item">
               <div class="attendance-player">
-                <div class="name">${athlete.nome}</div>
-                <div class="position">${athlete.posicao || 'N/A'} #${athlete.numero || '-'}</div>
+                <div class="name">${escapeHtml(athlete.nome)}</div>
+                <div class="position">${escapeHtml(athlete.posicao || 'N/A')} #${escapeHtml(athlete.numero || '-')}</div>
               </div>
               <div class="attendance-status">
                 <button class="status-btn ${attendance.status === 'confirmado' ? 'active present' : ''}"
-                  onclick="updateAttendance('${eventId}', '${athlete.id}', 'confirmado', null)">
+                  onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'confirmado', null)">
                   ✅ Presente
                 </button>
                 <button class="status-btn ${attendance.status === 'ausente' ? 'active absent' : ''}"
-                  onclick="updateAttendance('${eventId}', '${athlete.id}', 'ausente', null)">
+                  onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'ausente', null)">
                   ❌ Falta
                 </button>
                 <button class="status-btn ${attendance.status === 'justificado' ? 'active justified' : ''}"
-                  onclick="updateAttendance('${eventId}', '${athlete.id}', 'justificado', null)">
+                  onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', null)">
                   📝 Justif.
                 </button>
               </div>
               ${attendance.status === 'justificado' ? `
-                <select onchange="updateAttendance('${eventId}', '${athlete.id}', 'justificado', this.value)"
+                <select onchange="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', this.value)"
                   style="margin-top: 10px; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color);">
                   <option value="">Escolher motivo...</option>
                   ${justificationOptions}
@@ -652,7 +653,7 @@ async function loadAttendance(eventId) {
     container.innerHTML = html
   } catch (error) {
     console.error('❌ Erro ao carregar presenças:', error.message)
-    document.getElementById('attendanceContainer').innerHTML = `<p class="loading">❌ Erro: ${error.message}</p>`
+    document.getElementById('attendanceContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
 }
 
@@ -799,22 +800,22 @@ async function loadUsersList() {
         <tbody>
           ${users.map(user => `
             <tr>
-              <td><strong>${user.email}</strong></td>
-              <td>${user.nome || '-'}</td>
+              <td><strong>${escapeHtml(user.email)}</strong></td>
+              <td>${escapeHtml(user.nome || '-')}</td>
               <td>
-                <span class="role-badge ${user.role}">
+                <span class="role-badge ${escapeHtml(user.role)}">
                   ${user.role === 'super_admin' ? '👑 Super Admin' :
                     user.role === 'coordenador' ? '📊 Coordenador' :
                     user.role === 'treinador' ? '🏋️ Treinador' :
-                    user.role === 'jogador' ? '⚽ Jogador' : user.role}
+                    user.role === 'jogador' ? '⚽ Jogador' : escapeHtml(user.role)}
                 </span>
               </td>
-              <td>${(userTeamsMap[user.id] || []).join(', ') || '-'}</td>
+              <td>${escapeHtml((userTeamsMap[user.id] || []).join(', ') || '-')}</td>
               <td>
                 <div class="user-actions">
-                  <button class="btn-edit" onclick="editUserTeams('${user.id}', '${user.email}')">Equipas</button>
-                  <button class="btn-edit" onclick="editUser('${user.id}')">Papel</button>
-                  <button class="btn-delete" onclick="deleteUser('${user.id}')">Remover</button>
+                  <button class="btn-edit" onclick="editUserTeams(${jsArg(user.id)}, ${jsArg(user.email)})">Equipas</button>
+                  <button class="btn-edit" onclick="editUser(${jsArg(user.id)})">Papel</button>
+                  <button class="btn-delete" onclick="deleteUser(${jsArg(user.id)})">Remover</button>
                 </div>
               </td>
             </tr>
@@ -826,7 +827,7 @@ async function loadUsersList() {
     container.innerHTML = html
   } catch (error) {
     console.error('❌ Erro ao carregar utilizadores:', error.message)
-    document.getElementById('usersListContainer').innerHTML = `<p class="loading">❌ Erro: ${error.message}</p>`
+    document.getElementById('usersListContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
 }
 
@@ -1001,20 +1002,20 @@ async function editUserTeams(userId, userEmail) {
 
     const html = `
       <div class="create-user-form">
-        <h2>Associar Equipas - ${userEmail}</h2>
-        <form onsubmit="saveUserTeams(event, '${userId}')">
+        <h2>Associar Equipas - ${escapeHtml(userEmail)}</h2>
+        <form onsubmit="saveUserTeams(event, ${jsArg(userId)})">
           <div id="teamsCheckboxes">
             ${teams.map(team => `
               <div style="margin-bottom: 15px; padding: 12px; background: var(--light-gray); border-radius: 6px;">
                 <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                  <input type="checkbox" id="team_${team.id}" name="team_${team.id}" value="${team.id}"
+                  <input type="checkbox" id="team_${escapeHtml(team.id)}" name="team_${escapeHtml(team.id)}" value="${escapeHtml(team.id)}"
                     ${userTeamsMap[team.id] ? 'checked' : ''}
                     style="margin-right: 10px; cursor: pointer;">
-                  <label for="team_${team.id}" style="cursor: pointer; font-weight: 600;">
-                    ${team.name}
+                  <label for="team_${escapeHtml(team.id)}" style="cursor: pointer; font-weight: 600;">
+                    ${escapeHtml(team.name)}
                   </label>
                 </div>
-                <select name="role_${team.id}" style="width: 100%; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color);">
+                <select name="role_${escapeHtml(team.id)}" style="width: 100%; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color);">
                   <option value="jogador" ${userTeamsMap[team.id] === 'jogador' || !userTeamsMap[team.id] ? 'selected' : ''}>⚽ Jogador</option>
                   <option value="treinador" ${userTeamsMap[team.id] === 'treinador' ? 'selected' : ''}>🏋️ Treinador</option>
                   <option value="coordenador" ${userTeamsMap[team.id] === 'coordenador' ? 'selected' : ''}>📊 Coordenador</option>
@@ -1176,20 +1177,20 @@ async function loadEventsList() {
       const formattedTime = event.hora || '??:??'
 
       html += `
-        <div class="event-item ${event.tipo}">
+        <div class="event-item ${escapeHtml(event.tipo)}">
           <div class="event-info">
             <div class="event-title">
-              <span class="event-type-badge ${event.tipo}">${event.tipo === 'jogo' ? '⚽ JOGO' : '🏐 TREINO'}</span>
-              ${event.titulo}
+              <span class="event-type-badge ${escapeHtml(event.tipo)}">${event.tipo === 'jogo' ? '⚽ JOGO' : '🏐 TREINO'}</span>
+              ${escapeHtml(event.titulo)}
             </div>
-            <div class="event-meta">📅 ${formattedDate} às ${formattedTime}</div>
-            <div class="event-meta">📍 ${event.local || 'Local não especificado'}</div>
-            ${event.adversario ? `<div class="event-meta">⚔️ vs ${event.adversario}</div>` : ''}
-            ${event.descricao ? `<div class="event-meta">📝 ${event.descricao}</div>` : ''}
+            <div class="event-meta">📅 ${formattedDate} às ${escapeHtml(formattedTime)}</div>
+            <div class="event-meta">📍 ${escapeHtml(event.local || 'Local não especificado')}</div>
+            ${event.adversario ? `<div class="event-meta">⚔️ vs ${escapeHtml(event.adversario)}</div>` : ''}
+            ${event.descricao ? `<div class="event-meta">📝 ${escapeHtml(event.descricao)}</div>` : ''}
           </div>
           <div class="event-actions">
-            <button class="btn-edit" onclick="editEvent('${event.id}')">Editar</button>
-            <button class="btn-delete" onclick="deleteEvent('${event.id}')">Apagar</button>
+            <button class="btn-edit" onclick="editEvent(${jsArg(event.id)})">Editar</button>
+            <button class="btn-delete" onclick="deleteEvent(${jsArg(event.id)})">Apagar</button>
           </div>
         </div>
       `
@@ -1517,7 +1518,7 @@ function renderChart() {
       html += `
         <div class="chart-bar" style="animation-delay: ${delay}ms;">
           <div class="chart-bar-label">
-            <span class="player-name">${athlete.name}</span>
+            <span class="player-name">${escapeHtml(athlete.name)}</span>
             <span class="player-stats">${athlete.present}✅ ${athlete.absent}❌ ${athlete.justified}📝</span>
           </div>
           <div class="chart-bar-container">
@@ -1593,12 +1594,12 @@ function renderTable() {
     sorted.forEach(athlete => {
       html += `
         <tr>
-          <td data-label="Jogador">${athlete.name}</td>
+          <td data-label="Jogador">${escapeHtml(athlete.name)}</td>
           <td data-label="Assiduidade"><span class="attendance-percentage">${athlete.percentage}%</span></td>
           <td data-label="Presenças"><span class="attendance-status-badge present">✅ ${athlete.present}</span></td>
           <td data-label="Faltas"><span class="attendance-status-badge absent">❌ ${athlete.absent}</span></td>
           <td data-label="Justificadas"><span class="attendance-status-badge justified">📝 ${athlete.justified}</span></td>
-          <td data-label="Último Evento">${athlete.lastEvent}</td>
+          <td data-label="Último Evento">${escapeHtml(athlete.lastEvent)}</td>
         </tr>
       `
     })
