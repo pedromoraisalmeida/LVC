@@ -86,7 +86,7 @@ select '06_privilegios_tabela',
             case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as papel,
             jsonb_agg(a.privilege_type order by a.privilege_type) as privs
      from t cross join lateral aclexplode(t.relacl) a
-     where a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon', 'authenticated')
+     where a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon', 'authenticated', 'service_role')
      group by 1, 2
    ) s)
 
@@ -102,7 +102,7 @@ select '07_privilegios_coluna',
    join pg_attribute att on att.attrelid = t.oid and att.attnum > 0
                         and not att.attisdropped and att.attacl is not null
    cross join lateral aclexplode(att.attacl) a
-   where a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon', 'authenticated'))
+   where a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon', 'authenticated', 'service_role'))
 
 union all
 select '08_triggers',
@@ -161,5 +161,23 @@ union all
 select '12_realtime',
   (select jsonb_agg(jsonb_build_object('schema', schemaname, 'tabela', tablename) order by tablename)
    from pg_publication_tables where pubname = 'supabase_realtime')
+
+union all
+select '13_privilegios_por_omissao',
+  -- Privilégios dados automaticamente a objetos futuros (pg_default_acl).
+  -- Tipos: r = tabelas e vistas, S = sequências, f = funções, T = tipos, n = esquemas.
+  (select jsonb_agg(jsonb_build_object(
+      'dono', dono, 'esquema', esquema, 'tipo', tipo, 'papel', papel, 'privilegios', privs
+    ) order by dono, esquema, tipo, papel)
+   from (
+     select pg_get_userbyid(d.defaclrole) as dono,
+            case when d.defaclnamespace = 0 then '(todos)' else d.defaclnamespace::regnamespace::text end as esquema,
+            d.defaclobjtype::text as tipo,
+            case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end as papel,
+            jsonb_agg(a.privilege_type order by a.privilege_type) as privs
+     from pg_default_acl d cross join lateral aclexplode(d.defaclacl) a
+     where d.defaclnamespace = 0 or d.defaclnamespace = 'public'::regnamespace
+     group by 1, 2, 3, 4
+   ) s)
 
 order by 1;
