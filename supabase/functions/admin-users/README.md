@@ -38,7 +38,7 @@ Deno na VM claude-dev: `~/.deno/bin/deno` (pôr `~/.deno/bin` no `PATH` para usa
 
 ## Deploy no LVC-dev, pelo painel (sem CLI)
 
-Pré-requisitos: as migrações até à `20261206100000` aplicadas no LVC-dev e as contas do seed (`e2e_coordenador`, `e2e_admin`).
+Pré-requisitos: as migrações até à `20261207100000_privilegios_service_role` aplicadas no LVC-dev (sem esta, a função falha com `permission denied` em `users`; ver o #21) e as contas do seed (`e2e_coordenador`, `e2e_admin`).
 
 1. **Registo público desligado.** Authentication → Sign In / Providers → *Allow new users to sign up* desligado.
 2. **Criar a função.** Edge Functions → *Deploy a new function* → *Via Editor*. Nome: `admin-users` (exatamente; é o nome no URL).
