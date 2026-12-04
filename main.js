@@ -9,6 +9,7 @@ import {
   carregarEquipasEpocaAtual, epocaAtual, guardarEquipasDoTreinador, treinadoresEpocaAtual
 } from './src/equipas/consultas.js'
 import { papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
+import { atletasDoEvento, descricaoInscricao } from './src/atletas/inscricoes.js'
 
 // Estado da app
 let isSignUp = false
@@ -542,28 +543,31 @@ async function loadAttendance(eventId) {
     // Get event details to show team members
     const { data: eventData, error: eventError } = await supabaseClient
       .from('events')
-      .select('id, data, tipo, oponente')
+      .select('id, team_id, data, tipo, oponente')
       .eq('id', eventId)
       .single()
 
     if (eventError) throw eventError
 
-    // Get athletes from the team
-    const { data: athletesData, error: athletesError } = await supabaseClient
-      .from('athletes')
-      .select('id, nome, numero, posicao')
-      .eq('team_id', selectedTeam)
-      .order('numero')
+    // Inscrições da equipa do evento (desde a 2.3 a atleta é a pessoa e a
+    // equipa vem de athlete_teams)
+    const { data: inscricoesData, error: inscricoesError } = await supabaseClient
+      .from('athlete_teams')
+      .select('athlete_id, numero, posicoes, entrada_em, saida_em, athletes(nome)')
+      .eq('team_id', eventData.team_id)
 
-    if (athletesError) throw athletesError
+    if (inscricoesError) throw inscricoesError
 
     // Get attendances for this event
     const { data: attendanceData, error: attendanceError } = await supabaseClient
       .from('attendances')
-      .select('athlete_id, status, justification_id')
+      .select('athlete_id, status, justification_id, athletes(nome)')
       .eq('event_id', eventId)
 
     if (attendanceError) throw attendanceError
+
+    // Inscritas na data do evento, mais as que já têm presença marcada
+    const athletesData = atletasDoEvento(inscricoesData, attendanceData, eventData.data)
 
     // Get justifications
     const { data: justificationsData, error: justificationsError } = await supabaseClient
@@ -595,7 +599,7 @@ async function loadAttendance(eventId) {
             <div class="attendance-item">
               <div class="attendance-player">
                 <div class="name">${escapeHtml(athlete.nome)}</div>
-                <div class="position">${escapeHtml(athlete.posicao || 'N/A')} #${escapeHtml(athlete.numero || '-')}</div>
+                <div class="position">${escapeHtml(descricaoInscricao(athlete))}</div>
               </div>
               <div class="attendance-status">
                 <button class="status-btn ${attendance.status === 'confirmado' ? 'active present' : ''}"
@@ -1334,7 +1338,7 @@ async function loadAttendanceReport() {
         event_id,
         status,
         justification_id,
-        athletes:athlete_id (id, nome, numero, posicao),
+        athletes:athlete_id (id, nome),
         events:event_id (id, data, tipo, team_id),
         justifications:justification_id (id, tipo, descricao)
       `)

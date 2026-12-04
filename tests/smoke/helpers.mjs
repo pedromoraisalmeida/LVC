@@ -7,11 +7,22 @@ export const SEED = {
   outraEquipa: { id: 'e2e00000-0000-4000-8000-000000000002', nome: 'E2E Outra Equipa' },
   // Equipa da época 2025/26 treinada pelo e2e_treinador (não aparece no dashboard)
   equipaEpocaAnterior: { id: 'e2e00000-0000-4000-8000-000000000003', nome: 'E2E Época Anterior' },
+  // Treino passado (current_date - 14), com presenças marcadas pelo seed
+  treinoPassado: 'e2e00000-0000-4000-8000-0000000000e1',
   // Treino futuro (current_date + 2), sem presenças marcadas pelo seed
   treinoFuturo: 'e2e00000-0000-4000-8000-0000000000e5',
   jogoFuturo: 'e2e00000-0000-4000-8000-0000000000e7',
   eventoOutraEquipa: 'e2e00000-0000-4000-8000-0000000000f1',
   atleta: 'Atleta Teste Um',
+  // Desde a 2.3 (athlete_teams e athlete_contacts):
+  // em vigor em E2E Teste, com contactos do EE
+  atletaUm: { id: 'e2e00000-0000-4000-8000-0000000000a1', nome: 'Atleta Teste Um' },
+  // saiu de E2E Teste há 10 dias; tem contactos do EE (que o treinador já não vê)
+  atletaSaida: { id: 'e2e00000-0000-4000-8000-0000000000a9', nome: 'Atleta Teste Saída' },
+  // inscrita em E2E Teste (nº 10, Central e Zona 4) e em E2E Outra Equipa (A7)
+  atletaDupla: { id: 'e2e00000-0000-4000-8000-0000000000c1', nome: 'Atleta Dupla' },
+  // só em E2E Outra Equipa
+  atletasOutraEquipa: ['e2e00000-0000-4000-8000-0000000000b1', 'e2e00000-0000-4000-8000-0000000000b2'],
 }
 
 const PAPEIS = {

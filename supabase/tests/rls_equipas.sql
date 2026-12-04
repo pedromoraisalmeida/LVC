@@ -4,7 +4,8 @@
 -- =============================================================================
 -- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
 -- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_equipas.sql), depois de aplicar
--- a migração 20261205100000_equipas_epoca.
+-- a migração 20261205100000_equipas_epoca (desde a 2.3 o cenário usa
+-- athlete_teams: correr depois da 20261206100000).
 -- Resultado: uma tabela com uma linha por teste (✅ passou / ❌ falhou, com o
 -- detalhe do erro) e uma última linha com o resumo.
 --
@@ -71,9 +72,13 @@ begin
     ('7e570000-0000-4000-8000-0000000002e1', '7e570000-0000-4000-8000-0000000002c1', 'treino', current_date, '18:00', 'RLS'),
     ('7e570000-0000-4000-8000-0000000002e2', '7e570000-0000-4000-8000-0000000002c2', 'treino', current_date, '18:00', 'RLS');
 
-  insert into public.athletes (id, team_id, nome, numero, posicao) values
-    ('7e570000-0000-4000-8000-0000000002b1', '7e570000-0000-4000-8000-0000000002c1', 'RLS Atleta 1', 901, 'Central'),
-    ('7e570000-0000-4000-8000-0000000002b2', '7e570000-0000-4000-8000-0000000002c2', 'RLS Atleta 2', 902, 'Central');
+  -- Desde a 2.3: a atleta é a pessoa e a equipa vem da inscrição.
+  insert into public.athletes (id, nome) values
+    ('7e570000-0000-4000-8000-0000000002b1', 'RLS Atleta 1'),
+    ('7e570000-0000-4000-8000-0000000002b2', 'RLS Atleta 2');
+  insert into public.athlete_teams (athlete_id, team_id, numero) values
+    ('7e570000-0000-4000-8000-0000000002b1', '7e570000-0000-4000-8000-0000000002c1', 901),
+    ('7e570000-0000-4000-8000-0000000002b2', '7e570000-0000-4000-8000-0000000002c2', 902);
 end;
 $$;
 

@@ -17,6 +17,32 @@ test.describe('Visibilidade por papel', () => {
     expect(resultado).toEqual({ equipas: 0, eventos: 0 })
   })
 
+  test('o treinador só vê as atletas das suas equipas, e os contactos do EE só das inscrições em vigor', { tag: '@readonly' }, async ({ page }) => {
+    await entrar(page, 'treinador')
+    const r = await page.evaluate(async (ids) => {
+      const ler = async (consulta) => {
+        const { data, error } = await consulta
+        return error ? `erro ${error.code}` : data.map(l => l.athlete_id ?? l.id).sort()
+      }
+      return {
+        outraEquipa: await ler(supabaseClient.from('athletes').select('id').in('id', ids.outra)),
+        dupla: await ler(supabaseClient.from('athletes').select('id').eq('id', ids.dupla)),
+        inscricoesDupla: (await supabaseClient.from('athlete_teams').select('team_id').eq('athlete_id', ids.dupla))
+          .data?.map(l => l.team_id),
+        saida: await ler(supabaseClient.from('athletes').select('id').eq('id', ids.saida)),
+        contactos: await ler(supabaseClient.from('athlete_contacts').select('athlete_id').in('athlete_id', [ids.um, ids.saida])),
+      }
+    }, { outra: SEED.atletasOutraEquipa, dupla: SEED.atletaDupla.id, saida: SEED.atletaSaida.id, um: SEED.atletaUm.id })
+
+    expect(r.outraEquipa).toEqual([])
+    expect(r.dupla).toEqual([SEED.atletaDupla.id])
+    // A dupla também está na outra equipa, mas o treinador só vê a inscrição da sua.
+    expect(r.inscricoesDupla).toEqual([SEED.equipa.id])
+    // A que saiu continua visível pelo nome (histórico), mas sem os contactos do EE.
+    expect(r.saida).toEqual([SEED.atletaSaida.id])
+    expect(r.contactos).toEqual([SEED.atletaUm.id])
+  })
+
   test('o dashboard só mostra equipas da época atual', { tag: '@readonly' }, async ({ page }) => {
     await entrar(page, 'treinador')
     await expect(page.locator('.team-card', { hasText: SEED.equipa.nome })).toBeVisible()

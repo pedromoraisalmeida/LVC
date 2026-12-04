@@ -8,6 +8,11 @@
 --   * a equipa "E2E Outra Equipa" (época atual, ativa, sem treinadores: aparece
 --     em teams_alertas), com 2 atletas e 1 treino, para testar que um treinador
 --     não vê equipas que não são suas;
+--   * (desde a 2.3) as atletas são pessoas com inscrições (athlete_teams):
+--     "Atleta Teste Saída" saiu de E2E Teste há 10 dias (aparece nos treinos
+--     anteriores e não nos futuros; o treinador vê o nome, mas não os contactos
+--     do EE) e "Atleta Dupla" está inscrita nas duas equipas (A7). Nenhuma das
+--     duas tem presenças, para não mudar os números do relatório;
 --   * a equipa "E2E Época Anterior" (época 2025/26, criada se não existir),
 --     treinada pelo e2e_treinador, para testar que o dashboard só mostra a
 --     época atual.
@@ -45,7 +50,17 @@ delete from public.events
 where team_id in ('e2e00000-0000-4000-8000-000000000001',
                   'e2e00000-0000-4000-8000-000000000002');
 
--- athletes e team_coaches saem por cascade
+-- As atletas já não saem com a equipa (são pessoas): apagam-se pelos UUID
+-- fixos. As inscrições e os contactos saem por cascade.
+delete from public.athletes
+where id in ('e2e00000-0000-4000-8000-0000000000a1', 'e2e00000-0000-4000-8000-0000000000a2',
+             'e2e00000-0000-4000-8000-0000000000a3', 'e2e00000-0000-4000-8000-0000000000a4',
+             'e2e00000-0000-4000-8000-0000000000a5', 'e2e00000-0000-4000-8000-0000000000a6',
+             'e2e00000-0000-4000-8000-0000000000a7', 'e2e00000-0000-4000-8000-0000000000a8',
+             'e2e00000-0000-4000-8000-0000000000a9', 'e2e00000-0000-4000-8000-0000000000b1',
+             'e2e00000-0000-4000-8000-0000000000b2', 'e2e00000-0000-4000-8000-0000000000c1');
+
+-- team_coaches e athlete_teams saem por cascade
 delete from public.teams
 where id in ('e2e00000-0000-4000-8000-000000000001',
              'e2e00000-0000-4000-8000-000000000002',
@@ -88,17 +103,46 @@ insert into public.teams (id, epoca_id, nome, escalao, descricao, estado) values
 -- Atletas (nomes fictícios)
 -- -----------------------------------------------------------------------------
 
-insert into public.athletes (id, team_id, nome, numero, posicao) values
-  ('e2e00000-0000-4000-8000-0000000000a1', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Um',    1, 'Distribuidora'),
-  ('e2e00000-0000-4000-8000-0000000000a2', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Dois',  2, 'Oposta'),
-  ('e2e00000-0000-4000-8000-0000000000a3', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Três',  3, 'Central'),
-  ('e2e00000-0000-4000-8000-0000000000a4', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Quatro',4, 'Central'),
-  ('e2e00000-0000-4000-8000-0000000000a5', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Cinco', 5, 'Zona 4'),
-  ('e2e00000-0000-4000-8000-0000000000a6', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Seis',  6, 'Zona 4'),
-  ('e2e00000-0000-4000-8000-0000000000a7', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Sete',  7, 'Libero'),
-  ('e2e00000-0000-4000-8000-0000000000a8', 'e2e00000-0000-4000-8000-000000000001', 'Atleta Teste Oito',  8, 'Zona 4'),
-  ('e2e00000-0000-4000-8000-0000000000b1', 'e2e00000-0000-4000-8000-000000000002', 'Atleta Outra Um',    1, 'Distribuidora'),
-  ('e2e00000-0000-4000-8000-0000000000b2', 'e2e00000-0000-4000-8000-000000000002', 'Atleta Outra Dois',  2, 'Central');
+insert into public.athletes (id, nome) values
+  ('e2e00000-0000-4000-8000-0000000000a1', 'Atleta Teste Um'),
+  ('e2e00000-0000-4000-8000-0000000000a2', 'Atleta Teste Dois'),
+  ('e2e00000-0000-4000-8000-0000000000a3', 'Atleta Teste Três'),
+  ('e2e00000-0000-4000-8000-0000000000a4', 'Atleta Teste Quatro'),
+  ('e2e00000-0000-4000-8000-0000000000a5', 'Atleta Teste Cinco'),
+  ('e2e00000-0000-4000-8000-0000000000a6', 'Atleta Teste Seis'),
+  ('e2e00000-0000-4000-8000-0000000000a7', 'Atleta Teste Sete'),
+  ('e2e00000-0000-4000-8000-0000000000a8', 'Atleta Teste Oito'),
+  ('e2e00000-0000-4000-8000-0000000000a9', 'Atleta Teste Saída'),
+  ('e2e00000-0000-4000-8000-0000000000b1', 'Atleta Outra Um'),
+  ('e2e00000-0000-4000-8000-0000000000b2', 'Atleta Outra Dois'),
+  ('e2e00000-0000-4000-8000-0000000000c1', 'Atleta Dupla');
+
+-- Inscrições: entrada no início da época (ou há 30 dias, se a época começou há
+-- menos tempo, para os eventos passados do seed caberem sempre na inscrição).
+insert into public.athlete_teams (athlete_id, team_id, numero, posicoes, entrada_em, saida_em)
+select v.athlete_id::uuid, v.team_id::uuid, v.numero, v.posicoes::text[],
+       least((select data_inicio from public.epocas where atual), current_date - 30),
+       current_date + v.saida
+from (values
+  ('e2e00000-0000-4000-8000-0000000000a1', 'e2e00000-0000-4000-8000-000000000001', 1,  '{distribuidora}',  null::int),
+  ('e2e00000-0000-4000-8000-0000000000a2', 'e2e00000-0000-4000-8000-000000000001', 2,  '{oposta}',         null),
+  ('e2e00000-0000-4000-8000-0000000000a3', 'e2e00000-0000-4000-8000-000000000001', 3,  '{central}',        null),
+  ('e2e00000-0000-4000-8000-0000000000a4', 'e2e00000-0000-4000-8000-000000000001', 4,  '{central}',        null),
+  ('e2e00000-0000-4000-8000-0000000000a5', 'e2e00000-0000-4000-8000-000000000001', 5,  '{zona_4}',         null),
+  ('e2e00000-0000-4000-8000-0000000000a6', 'e2e00000-0000-4000-8000-000000000001', 6,  '{zona_4}',         null),
+  ('e2e00000-0000-4000-8000-0000000000a7', 'e2e00000-0000-4000-8000-000000000001', 7,  '{libero}',         null),
+  ('e2e00000-0000-4000-8000-0000000000a8', 'e2e00000-0000-4000-8000-000000000001', 8,  '{zona_4}',         null),
+  ('e2e00000-0000-4000-8000-0000000000a9', 'e2e00000-0000-4000-8000-000000000001', 9,  '{oposta}',         -10),
+  ('e2e00000-0000-4000-8000-0000000000c1', 'e2e00000-0000-4000-8000-000000000001', 10, '{central,zona_4}', null),
+  ('e2e00000-0000-4000-8000-0000000000b1', 'e2e00000-0000-4000-8000-000000000002', 1,  '{distribuidora}',  null),
+  ('e2e00000-0000-4000-8000-0000000000b2', 'e2e00000-0000-4000-8000-000000000002', 2,  '{central}',        null),
+  ('e2e00000-0000-4000-8000-0000000000c1', 'e2e00000-0000-4000-8000-000000000002', 3,  '{central}',        null)
+) as v(athlete_id, team_id, numero, posicoes, saida);
+
+-- Contactos do EE (fictícios): uma atleta em vigor e a que saiu.
+insert into public.athlete_contacts (athlete_id, ee_nome, ee_telefone, ee_email) values
+  ('e2e00000-0000-4000-8000-0000000000a1', 'EE Teste Um',    '900000001', 'ee.um@example.invalid'),
+  ('e2e00000-0000-4000-8000-0000000000a9', 'EE Teste Saída', '900000009', null);
 
 -- -----------------------------------------------------------------------------
 -- Eventos (tipo 'treino' ou 'jogo', como na app)
@@ -121,13 +165,15 @@ insert into public.events (id, team_id, tipo, data, hora, local, oponente, descr
 -- confirmado / ausente)
 -- -----------------------------------------------------------------------------
 
+-- Só as 8 atletas originais (nº 1 a 8), para o relatório continuar a dar 12/4.
 insert into public.attendances (event_id, athlete_id, status)
-select e.event_id, a.id,
-       case when (a.numero + e.n) % 4 = 0 then 'ausente' else 'confirmado' end
+select e.event_id, at.athlete_id,
+       case when (at.numero + e.n) % 4 = 0 then 'ausente' else 'confirmado' end
 from (values ('e2e00000-0000-4000-8000-0000000000e1'::uuid, 1),
              ('e2e00000-0000-4000-8000-0000000000e2'::uuid, 2)) as e(event_id, n)
-cross join public.athletes a
-where a.team_id = 'e2e00000-0000-4000-8000-000000000001';
+cross join public.athlete_teams at
+where at.team_id = 'e2e00000-0000-4000-8000-000000000001'
+  and at.numero between 1 and 8;
 
 -- -----------------------------------------------------------------------------
 -- Utilizadores de teste (só se já existirem)
