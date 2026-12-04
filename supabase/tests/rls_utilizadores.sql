@@ -502,6 +502,43 @@ begin
   v_total := v_total + 1; return next;
 
   -- ---------------------------------------------------------------------------
+  -- Ordem real do Auth (adminUserCreate, usado pela Edge Function admin-users):
+  -- INSERT em auth.users só com o app_metadata por omissão e, na mesma
+  -- transação, um UPDATE de raw_app_meta_data com o do pedido. O trigger corre
+  -- só no INSERT: a linha fica treinador inativo com nome = username, e é a
+  -- admin-users que define o perfil a seguir.
+  n := 13; teste := 'handle_new_user com a ordem do Auth (app_metadata depois do INSERT): treinador inativo; o perfil é definido à parte';
+  begin
+    insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data, aud, role)
+    values ('7e570000-0000-4000-8000-0000000000b5', 'rls_teste_auth_api@lvc.local',
+            '{"provider":"email","providers":["email"]}', '{}', 'authenticated', 'authenticated');
+    update auth.users
+    set raw_app_meta_data = raw_app_meta_data || '{"role":"coordenador","nome":"Pela API"}'
+    where id = '7e570000-0000-4000-8000-0000000000b5';
+
+    select format('%s/%s/%s', u.role, u.ativo::text, u.nome) into v_txt
+    from public.users u where u.id = '7e570000-0000-4000-8000-0000000000b5';
+    if v_txt is distinct from 'treinador/false/rls_teste_auth_api' then
+      raise exception using errcode = 'LVC01',
+        message = 'depois do UPDATE do app_metadata a linha devia continuar treinador inativo: ' || coalesce(v_txt, '(sem linha)');
+    end if;
+
+    -- O que a admin-users faz a seguir (passo definir_perfil).
+    update public.users set role = 'coordenador', nome = 'Pela API', ativo = true
+    where id = '7e570000-0000-4000-8000-0000000000b5';
+    select format('%s/%s/%s', u.role, u.ativo::text, u.nome) into v_txt
+    from public.users u where u.id = '7e570000-0000-4000-8000-0000000000b5';
+    if v_txt is distinct from 'coordenador/true/Pela API' then
+      raise exception using errcode = 'LVC01', message = 'perfil depois de definido: ' || coalesce(v_txt, '(sem linha)');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
   n := 99;
   teste := 'RESUMO';
   resultado := format('%s/%s passaram', v_passou, v_total);
