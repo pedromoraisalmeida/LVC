@@ -5,6 +5,10 @@ console.log("✅ Lousã Volei App iniciada");
 import { supabaseClient } from './src/supabase.js'
 import { calculatePeriodDates } from './src/relatorio/periodos.js'
 import { escapeHtml, jsArg } from './src/ui/escape.js'
+import {
+  carregarEquipasEpocaAtual, epocaAtual, guardarEquipasDoTreinador, treinadoresEpocaAtual
+} from './src/equipas/consultas.js'
+import { papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
 
 // Estado da app
 let isSignUp = false
@@ -176,7 +180,7 @@ async function showCalendar(teamId) {
   selectedTeam = teamId
   const team = userTeams.find(t => t.team_id === teamId)
   if (team) {
-    document.getElementById('teamName').textContent = team.team.name
+    document.getElementById('teamName').textContent = team.team.nome
 
     // TODO: Mostrar botão de gerenciar eventos quando necessário
     const manageBtn = document.getElementById('manageEventsBtn')
@@ -211,59 +215,59 @@ async function showAttendance(eventId) {
   await loadAttendance(eventId)
 }
 
-// Carregar equipas do utilizador
+// Carregar as equipas da época atual (tarefa 2.2). O RLS decide quais: o
+// treinador vê as que treina e as que propôs; coordenador e super_admin todas.
 async function loadUserTeams() {
+  const teamsContainer = document.getElementById('teamsContainer')
+  const titulo = document.getElementById('teamsTitle')
   try {
-    const teamsContainer = document.getElementById('teamsContainer')
     teamsContainer.innerHTML = '<p class="loading">Carregando equipas...</p>'
+    titulo.textContent = 'Equipas'
 
     const { data: { user }, error: authError } = await supabaseClient.auth.getUser()
     if (authError || !user) throw new Error('Utilizador não autenticado')
 
-    // Query 1: Get user_teams associations
-    const { data: userTeamsData, error: userTeamsError } = await supabaseClient
-      .from('user_teams')
-      .select('team_id, role')
-      .eq('user_id', user.id)
+    const { data: perfil, error: perfilError } = await supabaseClient
+      .from('users')
+      .select('role')
+      .eq('id', user.id)
+      .single()
+    if (perfilError) throw perfilError
 
-    if (userTeamsError) throw userTeamsError
+    const { epoca, equipas, equipasQueTreino } = await carregarEquipasEpocaAtual(supabaseClient, user.id)
 
-    if (userTeamsData.length === 0) {
-      teamsContainer.innerHTML = '<p class="loading">Nenhuma equipa associada</p>'
+    userTeams = equipas.map(t => ({
+      team_id: t.id,
+      role: papelNaEquipa(t.id, equipasQueTreino, perfil.role),
+      team: t
+    }))
+
+    if (!epoca) {
+      teamsContainer.innerHTML = '<p class="loading">Não há época atual definida</p>'
       return
     }
 
-    // Query 2: Get team details
-    const teamIds = userTeamsData.map(ut => ut.team_id)
-    const { data: teamsData, error: teamsError } = await supabaseClient
-      .from('teams')
-      .select('id, name, escalao, descricao, ativo')
-      .in('id', teamIds)
+    titulo.textContent = `Equipas · Época ${epoca.nome}`
 
-    if (teamsError) throw teamsError
+    if (userTeams.length === 0) {
+      teamsContainer.innerHTML = `<p class="loading">Nenhuma equipa na época ${escapeHtml(epoca.nome)}</p>`
+      return
+    }
 
-    // Combinar dados
-    userTeams = userTeamsData.map(ut => ({
-      team_id: ut.team_id,
-      role: ut.role,
-      team: teamsData.find(t => t.id === ut.team_id)
-    }))
-
-    // Render teams
     teamsContainer.innerHTML = userTeams.map(ut => `
       <div class="team-card">
-        <h3>${escapeHtml(ut.team.name)}</h3>
-        <span class="team-badge">${escapeHtml(ut.team.escalao)}</span>
+        <h3>${escapeHtml(ut.team.nome)}</h3>
+        <span class="team-badge">${escapeHtml(ut.team.escalaoNome)}</span>
+        <span class="team-estado ${escapeHtml(ut.team.estado)}">${escapeHtml(rotuloEstado(ut.team.estado))}</span>
         <div class="team-info">
           <div><strong>Papel:</strong> ${escapeHtml(ut.role)}</div>
-          <div><strong>Status:</strong> ${ut.team.ativo ? '✅ Ativo' : '❌ Inativo'}</div>
         </div>
         <button class="btn-select" onclick="showCalendar(${jsArg(ut.team_id)})">Ver Eventos</button>
       </div>
     `).join('')
   } catch (error) {
     console.error('❌ Erro ao carregar equipas:', error.message)
-    document.getElementById('teamsContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
+    teamsContainer.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
 }
 
@@ -442,7 +446,7 @@ window.testConnection = function() {
 
 // ============= GRUPO 1: TEAMS API (TESTES) =============
 
-// Testar getMyTeams (2 queries separadas)
+// Testar as equipas da época atual (as mesmas consultas do dashboard)
 window.testGetMyTeams = async function() {
   try {
     const { data: { user }, error: authError } = await supabaseClient.auth.getUser()
@@ -452,38 +456,11 @@ window.testGetMyTeams = async function() {
       return
     }
 
-    // Query 1: Get user_teams associations
-    const { data: userTeamsData, error: userTeamsError } = await supabaseClient
-      .from('user_teams')
-      .select('team_id, role')
-      .eq('user_id', user.id)
-
-    if (userTeamsError) throw userTeamsError
-
-    // Query 2: Get team details for each team_id
-    if (userTeamsData.length === 0) {
-      console.log("✅ Minhas equipas:", [])
-      alert("✅ Nenhuma equipa associada")
-      return
-    }
-
-    const teamIds = userTeamsData.map(ut => ut.team_id)
-    const { data: teamsData, error: teamsError } = await supabaseClient
-      .from('teams')
-      .select('id, name, escalao, descricao, ativo')
-      .in('id', teamIds)
-
-    if (teamsError) throw teamsError
-
-    // Combinar dados
-    const myTeams = userTeamsData.map(ut => ({
-      team_id: ut.team_id,
-      role: ut.role,
-      team: teamsData.find(t => t.id === ut.team_id)
-    }))
-
-    console.log("✅ Minhas equipas:", myTeams)
-    alert(`✅ Encontradas ${myTeams.length} equipa(s)!`)
+    const { epoca, equipas, equipasQueTreino } = await carregarEquipasEpocaAtual(supabaseClient, user.id)
+    console.log("✅ Época atual:", epoca)
+    console.log("✅ Equipas visíveis:", equipas)
+    console.log("✅ Equipas que treino:", [...equipasQueTreino])
+    alert(`✅ Encontradas ${equipas.length} equipa(s) na época ${epoca?.nome ?? '(nenhuma)'}!`)
   } catch (error) {
     console.error("❌ Erro:", error.message)
     alert(`❌ Erro: ${error.message}`)
@@ -499,7 +476,7 @@ window.testGetTeamInfo = async function() {
     // Query 1: Get team info
     const { data: teamData, error: teamError } = await supabaseClient
       .from('teams')
-      .select('id, name, escalao, descricao, ativo, criado_em')
+      .select('id, nome, escalao, descricao, estado, epoca_id, criado_em')
       .eq('id', id)
 
     if (teamError) throw teamError
@@ -507,12 +484,11 @@ window.testGetTeamInfo = async function() {
 
     const team = teamData[0]
 
-    // Query 2: Get team members
+    // Query 2: treinadores da equipa
     const { data: membersData, error: membersError } = await supabaseClient
-      .from('user_teams')
+      .from('team_coaches')
       .select(`
         user_id,
-        role,
         users (
           id,
           email,
@@ -525,8 +501,8 @@ window.testGetTeamInfo = async function() {
     if (membersError) throw membersError
 
     console.log("✅ Info da equipa:", team)
-    console.log("✅ Membros:", membersData)
-    alert(`✅ Equipa "${team.name}" (${team.escalao}) - ${membersData.length} membros`)
+    console.log("✅ Treinadores:", membersData)
+    alert(`✅ Equipa "${team.nome}" (${team.escalao}, ${team.estado}) - ${membersData.length} treinador(es)`)
   } catch (error) {
     console.error("❌ Erro:", error.message)
     alert(`❌ Erro: ${error.message}`)
@@ -761,12 +737,8 @@ async function loadUsersList() {
 
     if (usersError) throw usersError
 
-    // Carregar equipas de cada utilizador
-    const { data: teamData, error: teamError } = await supabaseClient
-      .from('user_teams')
-      .select('user_id, team_id, role, teams(name)')
-
-    if (teamError) throw teamError
+    // Equipas que cada utilizador treina na época atual (team_coaches)
+    const teamData = await treinadoresEpocaAtual(supabaseClient)
 
     if (users.length === 0) {
       container.innerHTML = '<p class="loading">Nenhum utilizador</p>'
@@ -779,10 +751,7 @@ async function loadUsersList() {
       if (!userTeamsMap[ut.user_id]) {
         userTeamsMap[ut.user_id] = []
       }
-      // Verificar se teams existe antes de ler name
-      if (ut.teams && ut.teams.name) {
-        userTeamsMap[ut.user_id].push(ut.teams.name)
-      }
+      userTeamsMap[ut.user_id].push(ut.nome)
     })
 
     const html = `
@@ -959,66 +928,55 @@ async function deleteUser(userId) {
   }
 }
 
-// Editar equipas do utilizador
+// Editar as equipas que um utilizador treina na época atual (team_coaches).
+// Versão mínima da tarefa 2.2; a atribuição de treinadores a sério é a 3.2.
 async function editUserTeams(userId, userEmail) {
   try {
     const container = document.getElementById('usersListContainer')
 
-    // Carregar todas as equipas. Passa pelo RLS: o super_admin vê todas graças à
-    // política teams_super_admin_select (ver docs/esquema-atual.md).
+    const epoca = await epocaAtual(supabaseClient)
+    if (!epoca) {
+      alert('Não há época atual definida.')
+      return
+    }
+
+    // Equipas da época atual que ainda aceitam treinadores (não arquivadas)
     const { data: teams, error: teamsError } = await supabaseClient
       .from('teams')
-      .select('id, name')
-      .order('name', { ascending: true })
+      .select('id, nome')
+      .eq('epoca_id', epoca.id)
+      .neq('estado', 'arquivada')
+      .order('nome', { ascending: true })
+    if (teamsError) throw teamsError
 
-    if (teamsError) {
-      console.error('Erro ao carregar equipas:', teamsError)
-      throw teamsError
-    }
-
-    console.log('Equipas carregadas:', teams)
-
-    // Carregar equipas do utilizador
-    const { data: userTeams, error: userTeamsError } = await supabaseClient
-      .from('user_teams')
-      .select('team_id, role')
+    const { data: ligacoes, error: ligacoesError } = await supabaseClient
+      .from('team_coaches')
+      .select('team_id')
       .eq('user_id', userId)
+    if (ligacoesError) throw ligacoesError
 
-    if (userTeamsError) {
-      console.error('Erro ao carregar user_teams:', userTeamsError)
-      throw userTeamsError
-    }
-
-    const userTeamsMap = {}
-    userTeams.forEach(ut => {
-      userTeamsMap[ut.team_id] = ut.role
-    })
+    const treina = new Set(ligacoes.map(l => l.team_id))
 
     if (!teams || teams.length === 0) {
-      alert('Nenhuma equipa disponível. Cria uma equipa primeiro!')
+      alert(`Nenhuma equipa na época ${epoca.nome}.`)
       return
     }
 
     const html = `
       <div class="create-user-form">
-        <h2>Associar Equipas - ${escapeHtml(userEmail)}</h2>
+        <h2>Equipas que treina (${escapeHtml(epoca.nome)}) - ${escapeHtml(userEmail)}</h2>
+        <p style="margin-bottom: 12px; color: var(--text-light);">Cada equipa tem no máximo 2 treinadores.</p>
         <form onsubmit="saveUserTeams(event, ${jsArg(userId)})">
           <div id="teamsCheckboxes">
             ${teams.map(team => `
-              <div style="margin-bottom: 15px; padding: 12px; background: var(--light-gray); border-radius: 6px;">
-                <div style="display: flex; align-items: center; margin-bottom: 8px;">
-                  <input type="checkbox" id="team_${escapeHtml(team.id)}" name="team_${escapeHtml(team.id)}" value="${escapeHtml(team.id)}"
-                    ${userTeamsMap[team.id] ? 'checked' : ''}
-                    style="margin-right: 10px; cursor: pointer;">
-                  <label for="team_${escapeHtml(team.id)}" style="cursor: pointer; font-weight: 600;">
-                    ${escapeHtml(team.name)}
-                  </label>
-                </div>
-                <select name="role_${escapeHtml(team.id)}" style="width: 100%; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color);">
-                  <option value="jogador" ${userTeamsMap[team.id] === 'jogador' || !userTeamsMap[team.id] ? 'selected' : ''}>⚽ Jogador</option>
-                  <option value="treinador" ${userTeamsMap[team.id] === 'treinador' ? 'selected' : ''}>🏋️ Treinador</option>
-                  <option value="coordenador" ${userTeamsMap[team.id] === 'coordenador' ? 'selected' : ''}>📊 Coordenador</option>
-                </select>
+              <div style="margin-bottom: 10px; padding: 12px; background: var(--light-gray); border-radius: 6px; display: flex; align-items: center;">
+                <input type="checkbox" id="team_${escapeHtml(team.id)}" name="team" value="${escapeHtml(team.id)}"
+                  ${treina.has(team.id) ? 'checked' : ''}
+                  data-atual="${treina.has(team.id) ? '1' : '0'}"
+                  style="margin-right: 10px; cursor: pointer;">
+                <label for="team_${escapeHtml(team.id)}" style="cursor: pointer; font-weight: 600;">
+                  ${escapeHtml(team.nome)}
+                </label>
               </div>
             `).join('')}
           </div>
@@ -1036,59 +994,16 @@ async function editUserTeams(userId, userEmail) {
   }
 }
 
-// Guardar equipas do utilizador
+// Guardar as equipas que o utilizador treina (só as diferenças)
 async function saveUserTeams(event, userId) {
   event.preventDefault()
 
   try {
-    const form = event.target
-    const selectedTeams = Array.from(form.querySelectorAll('input[type="checkbox"]:checked'))
-      .map(cb => cb.value)
+    const caixas = Array.from(event.target.querySelectorAll('input[name="team"]'))
+    const atuais = new Set(caixas.filter(cb => cb.dataset.atual === '1').map(cb => cb.value))
+    const selecionadas = new Set(caixas.filter(cb => cb.checked).map(cb => cb.value))
 
-    console.log('Utilizador ID:', userId)
-    console.log('Equipas selecionadas:', selectedTeams)
-
-    // Remover associações antigas
-    const { error: deleteError } = await supabaseClient
-      .from('user_teams')
-      .delete()
-      .eq('user_id', userId)
-
-    if (deleteError) {
-      console.error('Erro ao deletar:', deleteError)
-      throw deleteError
-    }
-
-    console.log('Associações antigas removidas')
-
-    // Adicionar novas associações com os papéis selecionados
-    if (selectedTeams.length > 0) {
-      const newAssociations = selectedTeams.map(teamId => {
-        const roleSelect = form.querySelector(`select[name="role_${teamId}"]`)
-        const role = roleSelect ? roleSelect.value : 'jogador'
-
-        console.log(`Equipa ${teamId} com role ${role}`)
-
-        return {
-          user_id: userId,
-          team_id: teamId,
-          role: role
-        }
-      })
-
-      console.log('Associações a inserir:', newAssociations)
-
-      const { error: insertError } = await supabaseClient
-        .from('user_teams')
-        .insert(newAssociations)
-
-      if (insertError) {
-        console.error('Erro ao inserir:', insertError)
-        throw insertError
-      }
-
-      console.log('Associações inseridas com sucesso')
-    }
+    await guardarEquipasDoTreinador(supabaseClient, userId, atuais, selecionadas)
 
     alert('✅ Equipas atualizadas!')
     await loadUsersList()
@@ -1378,7 +1293,7 @@ async function showAttendanceReport() {
   userTeams.forEach(ut => {
     const option = document.createElement('option')
     option.value = ut.team_id
-    option.textContent = ut.team.name
+    option.textContent = ut.team.nome
     teamSelect.appendChild(option)
   })
 

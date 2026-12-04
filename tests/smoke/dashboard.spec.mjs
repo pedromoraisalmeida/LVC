@@ -11,6 +11,15 @@ test.describe('Dashboard', () => {
     expect(erros).toEqual([])
   })
 
+  test('mostra a época atual e o estado de cada equipa', { tag: '@readonly' }, async ({ page }) => {
+    await entrar(page, 'treinador')
+    await expect(page.locator('#teamsTitle')).toHaveText(/^Equipas · Época \d{4}\/\d{2}$/)
+    const cartao = page.locator('.team-card', { hasText: SEED.equipa.nome })
+    await expect(cartao.locator('.team-badge')).toHaveText('Juvenis')
+    await expect(cartao.locator('.team-estado')).toHaveText('Ativa')
+    await expect(cartao).toContainText('Treinador')
+  })
+
   test('sem scroll horizontal da página', { tag: '@readonly' }, async ({ page }) => {
     await entrar(page, 'treinador')
     const larguras = await page.evaluate(() => ({

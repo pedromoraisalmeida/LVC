@@ -38,9 +38,10 @@ Ficheiros `supabase/tests/rls_<tema>.sql`. Correm-se no SQL Editor do LVC-dev de
 
 | Ficheiro | Migração | O que testa |
 |---|---|---|
-| `rls_utilizadores.sql` | `20261204100000_papeis_epocas_escaloes` | `anon` sem privilégios (tabelas, funções, objetos futuros); `users` (papéis, privilégios por coluna, visibilidade); `handle_new_user`; `epocas`; `escaloes`; dados migrados |
+| `rls_utilizadores.sql` | `20261204100000_papeis_epocas_escaloes` (desde a 2.2 o cenário usa `team_coaches`: correr depois da `20261205100000`) | `anon` sem privilégios (tabelas, funções, objetos futuros); `users` (papéis, privilégios por coluna, visibilidade); `handle_new_user`; `epocas`; `escaloes`; dados migrados |
+| `rls_equipas.sql` | `20261205100000_equipas_epoca` | `user_teams` apagada; dados migrados; visibilidade de `teams`; proposta do treinador; aprovação só pelo coordenador; ativação com 2 treinadores; máximo de 2 treinadores; equipa ativa que perde um treinador e `teams_alertas`; transições de estado; escalão e nome por época; autoria; `events` e `attendances` por equipa |
 
-A reversão de cada migração está em `supabase/reversoes/` e a previsão da conversão de papéis (só leitura, para correr antes de aplicar) em `supabase/diagnostico/previsao_papeis_2_1.sql`.
+A reversão de cada migração está em `supabase/reversoes/` e as previsões (só leitura, para correr antes de aplicar) em `supabase/diagnostico/`: `previsao_papeis_2_1.sql` (papéis) e `previsao_equipas_2_2.sql` (equipas e ligações de treinador). A reversão da 2.2 tem de correr antes da da 2.1.
 
 ## Testes unitários
 

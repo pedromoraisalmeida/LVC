@@ -1,0 +1,668 @@
+-- =============================================================================
+-- Testes RLS e de triggers da tarefa 2.2 (teams por época, team_coaches,
+-- estados, teams_alertas, events e attendances)
+-- =============================================================================
+-- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
+-- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_equipas.sql), depois de aplicar
+-- a migração 20261205100000_equipas_epoca.
+-- Resultado: uma tabela com uma linha por teste (✅ passou / ❌ falhou, com o
+-- detalhe do erro) e uma última linha com o resumo.
+--
+-- Não deixa nada na base de dados: cada teste corre num bloco que termina com
+-- um erro propositado (SQLSTATE LVC00), o que desfaz tudo o que o teste criou.
+-- As funções auxiliares ficam em pg_temp e desaparecem com a sessão.
+--
+-- Os papéis são simulados como no PostgREST: set local role authenticated e
+-- request.jwt.claims com o "sub" do utilizador. pg_temp._como só pode ser
+-- chamada como postgres (fazer "reset role" antes de mudar de utilizador).
+-- =============================================================================
+
+-- Conta de teste no Auth (mesma assinatura que em rls_utilizadores.sql, para os
+-- dois ficheiros poderem correr na mesma sessão).
+create or replace function pg_temp._conta(
+  p_id uuid, p_username text, p_app jsonb default '{}', p_user jsonb default '{}'
+) returns void language sql as $$
+  insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data, aud, role)
+  values (p_id, p_username || '@lvc.local', p_app, p_user, 'authenticated', 'authenticated');
+$$;
+
+-- Passa a agir como o utilizador p_id (até ao próximo "reset role").
+create or replace function pg_temp._como(p_id uuid) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_id, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end;
+$$;
+
+-- Cenário (criado como postgres, sem as regras de cliente):
+--   treinadores A, B, C e D; coordenador; super_admin; conta inativa.
+--   época antiga 1990/91 (não atual).
+--   E1 (época atual, juvenis):   A e B           -> ativa
+--   E2 (época atual, iniciados): C               -> aprovada
+--   E3 (época 1990/91, minis):   A               -> ativa
+--   um evento e uma atleta em E1 e em E2.
+create or replace function pg_temp._cenario() returns void language plpgsql as $$
+begin
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a1', 'rls_teste_eq_treinador_a', '{"role":"treinador"}');
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a2', 'rls_teste_eq_treinador_b', '{"role":"treinador"}');
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a3', 'rls_teste_eq_treinador_c', '{"role":"treinador"}');
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a7', 'rls_teste_eq_treinador_d', '{"role":"treinador"}');
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a4', 'rls_teste_eq_coordenador', '{"role":"coordenador"}');
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a5', 'rls_teste_eq_super_admin', '{"role":"super_admin"}');
+  perform pg_temp._conta('7e570000-0000-4000-8000-0000000002a6', 'rls_teste_eq_inativo');
+
+  insert into public.epocas (id, nome, data_inicio, data_fim)
+  values ('7e570000-0000-4000-8000-0000000002d1', '1990/91', '1990-09-01', '1991-08-31');
+
+  insert into public.teams (id, nome, escalao, estado, epoca_id) values
+    ('7e570000-0000-4000-8000-0000000002c1', 'RLS Eq 1', 'juvenis', 'aprovada', null),
+    ('7e570000-0000-4000-8000-0000000002c2', 'RLS Eq 2', 'iniciados', 'aprovada', null),
+    ('7e570000-0000-4000-8000-0000000002c3', 'RLS Eq Antiga', 'minis', 'ativa',
+     '7e570000-0000-4000-8000-0000000002d1');
+
+  insert into public.team_coaches (team_id, user_id) values
+    ('7e570000-0000-4000-8000-0000000002c1', '7e570000-0000-4000-8000-0000000002a1'),
+    ('7e570000-0000-4000-8000-0000000002c1', '7e570000-0000-4000-8000-0000000002a2'),
+    ('7e570000-0000-4000-8000-0000000002c2', '7e570000-0000-4000-8000-0000000002a3'),
+    ('7e570000-0000-4000-8000-0000000002c3', '7e570000-0000-4000-8000-0000000002a1');
+
+  insert into public.events (id, team_id, tipo, data, hora, local) values
+    ('7e570000-0000-4000-8000-0000000002e1', '7e570000-0000-4000-8000-0000000002c1', 'treino', current_date, '18:00', 'RLS'),
+    ('7e570000-0000-4000-8000-0000000002e2', '7e570000-0000-4000-8000-0000000002c2', 'treino', current_date, '18:00', 'RLS');
+
+  insert into public.athletes (id, team_id, nome, numero, posicao) values
+    ('7e570000-0000-4000-8000-0000000002b1', '7e570000-0000-4000-8000-0000000002c1', 'RLS Atleta 1', 901, 'Central'),
+    ('7e570000-0000-4000-8000-0000000002b2', '7e570000-0000-4000-8000-0000000002c2', 'RLS Atleta 2', 902, 'Central');
+end;
+$$;
+
+create or replace function pg_temp.testes_rls_equipas()
+returns table (n int, teste text, resultado text, detalhe text)
+language plpgsql
+as $$
+declare
+  c_ok     constant text := '✅ passou';
+  c_falha  constant text := '❌ falhou';
+  v_a      constant uuid := '7e570000-0000-4000-8000-0000000002a1';
+  v_b      constant uuid := '7e570000-0000-4000-8000-0000000002a2';
+  v_c      constant uuid := '7e570000-0000-4000-8000-0000000002a3';
+  v_d      constant uuid := '7e570000-0000-4000-8000-0000000002a7';
+  v_coord  constant uuid := '7e570000-0000-4000-8000-0000000002a4';
+  v_admin  constant uuid := '7e570000-0000-4000-8000-0000000002a5';
+  v_inativo constant uuid := '7e570000-0000-4000-8000-0000000002a6';
+  v_e1     constant uuid := '7e570000-0000-4000-8000-0000000002c1';
+  v_e2     constant uuid := '7e570000-0000-4000-8000-0000000002c2';
+  v_e3     constant uuid := '7e570000-0000-4000-8000-0000000002c3';
+  v_ep_antiga constant uuid := '7e570000-0000-4000-8000-0000000002d1';
+  v_ev1    constant uuid := '7e570000-0000-4000-8000-0000000002e1';
+  v_ev2    constant uuid := '7e570000-0000-4000-8000-0000000002e2';
+  v_at1    constant uuid := '7e570000-0000-4000-8000-0000000002b1';
+  v_at2    constant uuid := '7e570000-0000-4000-8000-0000000002b2';
+  v_equipas constant uuid[] := array['7e570000-0000-4000-8000-0000000002c1',
+    '7e570000-0000-4000-8000-0000000002c2', '7e570000-0000-4000-8000-0000000002c3']::uuid[];
+  v_total  int := 0;
+  v_passou int := 0;
+  v_txt    text;
+  v_num    int;
+  v_id     uuid;
+  v_ids    uuid[];
+  v_falhas text[];
+  v_rec    record;
+begin
+  -- ---------------------------------------------------------------------------
+  n := 1; teste := 'esquema: user_teams não existe; teams sem name/ativo; anon sem acesso a team_coaches e teams_alertas';
+  begin
+    v_falhas := '{}';
+    if to_regclass('public.user_teams') is not null then
+      v_falhas := v_falhas || 'user_teams ainda existe'::text;
+    end if;
+    select string_agg(column_name, ', ') into v_txt
+    from information_schema.columns
+    where table_schema = 'public' and table_name = 'teams' and column_name in ('name', 'ativo');
+    if v_txt is not null then v_falhas := v_falhas || ('teams ainda tem: ' || v_txt); end if;
+    if has_table_privilege('anon', 'public.team_coaches', 'SELECT,INSERT,UPDATE,DELETE')
+       or has_table_privilege('anon', 'public.teams_alertas', 'SELECT') then
+      v_falhas := v_falhas || 'anon tem privilégios em team_coaches ou teams_alertas'::text;
+    end if;
+    if has_table_privilege('authenticated', 'public.team_coaches', 'UPDATE') then
+      v_falhas := v_falhas || 'authenticated tem UPDATE em team_coaches'::text;
+    end if;
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 2; teste := 'dados migrados: equipas com época, estado e escalão válidos; ≤ 2 treinadores; ligações de treinador passaram';
+  begin
+    v_falhas := '{}';
+    select string_agg(nome, ', ') into v_txt
+    from public.teams t
+    where (select count(*) from public.team_coaches tc where tc.team_id = t.id) > 2;
+    if v_txt is not null then v_falhas := v_falhas || ('mais de 2 treinadores: ' || v_txt); end if;
+
+    select string_agg(nome, ', ') into v_txt
+    from public.teams
+    where estado = 'ativa' and ativada_em is null
+       or estado in ('aprovada', 'ativa') and aprovada_em is null;
+    if v_txt is not null then v_falhas := v_falhas || ('datas de aprovação/ativação em falta: ' || v_txt); end if;
+
+    -- Só enquanto existir a cópia de segurança da migração.
+    if to_regclass('migracao_2_2.user_teams') is not null then
+      execute $q$
+        select string_agg(format('%s/%s', b.team_id, b.user_id), ', ')
+        from migracao_2_2.user_teams b
+        join public.users u on u.id = b.user_id
+        join public.teams t on t.id = b.team_id
+        where b.role = 'treinador' and u.ativo and u.role in ('treinador', 'coordenador')
+          and t.estado <> 'arquivada'
+          and not exists (select 1 from public.team_coaches tc
+                          where tc.team_id = b.team_id and tc.user_id = b.user_id)
+      $q$ into v_txt;
+      if v_txt is not null then v_falhas := v_falhas || ('ligações que não passaram: ' || v_txt); end if;
+    end if;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 3; teste := 'cenário: aprovada + 2 treinadores = ativa; com 1 fica aprovada';
+  begin
+    perform pg_temp._cenario();
+    select string_agg(format('%s=%s', nome, estado), ', ' order by nome) into v_txt
+    from public.teams where id = any(v_equipas);
+    if v_txt is distinct from 'RLS Eq 1=ativa, RLS Eq 2=aprovada, RLS Eq Antiga=ativa' then
+      raise exception using errcode = 'LVC01', message = 'estados: ' || coalesce(v_txt, '(nenhum)');
+    end if;
+    if (select ativada_em from public.teams where id = v_e1) is null then
+      raise exception using errcode = 'LVC01', message = 'E1 ativa sem ativada_em';
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 4; teste := 'visibilidade de teams: treinador só as suas; coordenador e super_admin todas; inativo nenhuma';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    for v_rec in
+      select * from (values
+        (v_a,       array[v_e1, v_e3]),
+        (v_b,       array[v_e1]),
+        (v_c,       array[v_e2]),
+        (v_d,       '{}'::uuid[]),
+        (v_coord,   v_equipas),
+        (v_admin,   v_equipas),
+        (v_inativo, '{}'::uuid[])
+      ) as t(quem, esperado)
+    loop
+      perform pg_temp._como(v_rec.quem);
+      select coalesce(array_agg(id order by id), '{}') into v_ids
+      from public.teams where id = any(v_equipas);
+      reset role;
+      if v_ids is distinct from coalesce((select array_agg(x order by x) from unnest(v_rec.esperado) x), '{}') then
+        v_falhas := v_falhas || format('%s vê %s', v_rec.quem, v_ids);
+      end if;
+    end loop;
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 5; teste := 'proposta do treinador: fica pendente, proposta por ele, na época atual e com ele como treinador';
+  begin
+    perform pg_temp._cenario();
+    perform pg_temp._como(v_a);
+    -- tenta falsificar estado, proponente, aprovação e autoria
+    insert into public.teams (nome, escalao, estado, proposta_por, aprovada_por, aprovada_em, ativada_em, criado_por)
+    values ('RLS Proposta', 'minis', 'ativa', v_c, v_coord, '2000-01-01', '2000-01-01', v_c)
+    returning id into v_id;
+    -- o proponente vê a proposta e a própria linha em team_coaches
+    select count(*) into v_num from public.team_coaches where team_id = v_id and user_id = v_a;
+    reset role;
+
+    select format('%s/%s/%s/%s/%s/%s', estado, proposta_por = v_a, aprovada_por is null,
+                  aprovada_em is null and ativada_em is null, criado_por = v_a,
+                  epoca_id = (select id from public.epocas where atual))
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'pendente/t/t/t/t/t' or v_num <> 1 then
+      raise exception using errcode = 'LVC01',
+        message = format('estado/proposta_por/aprovada_por nulo/datas nulas/criado_por/época atual = %s; treinador associado: %s', v_txt, v_num);
+    end if;
+
+    -- proposta para uma época que já acabou
+    perform pg_temp._como(v_a);
+    begin
+      insert into public.teams (nome, escalao, epoca_id) values ('RLS Proposta Antiga', 'minis', v_ep_antiga);
+      raise exception using errcode = 'LVC01', message = 'o treinador propôs uma equipa numa época que já acabou';
+    exception when raise_exception then null;
+    end;
+    reset role;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 6; teste := 'treinador: edita a sua proposta pendente; não a aprova; não edita outras equipas; não apaga';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_a);
+    insert into public.teams (nome, escalao) values ('RLS Proposta', 'minis') returning id into v_id;
+
+    update public.teams set nome = 'RLS Proposta Editada', descricao = 'x' where id = v_id;
+    get diagnostics v_num = row_count;
+    if v_num <> 1 then v_falhas := v_falhas || format('editar a proposta: %s linhas', v_num); end if;
+
+    begin
+      update public.teams set estado = 'aprovada' where id = v_id;
+      v_falhas := v_falhas || 'aprovou a própria proposta'::text;
+    exception when raise_exception then
+      if sqlerrm not like 'Só o coordenador%' then v_falhas := v_falhas || ('erro inesperado: ' || sqlerrm); end if;
+    end;
+
+    update public.teams set nome = 'Intruso' where id in (v_e1, v_e2, v_e3);
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || format('editou %s equipas que não são propostas pendentes dele', v_num); end if;
+
+    delete from public.teams where id in (v_id, v_e1);
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || format('apagou %s equipas', v_num); end if;
+    reset role;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 7; teste := 'team_coaches: treinador lê só as linhas das suas equipas; não insere nem apaga';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_a);
+    select string_agg(format('%s:%s', t.nome, u.username), ', ' order by t.nome, u.username) into v_txt
+    from public.team_coaches tc
+    join public.teams t on t.id = tc.team_id
+    join public.users u on u.id = tc.user_id
+    where tc.team_id = any(v_equipas);
+    if v_txt is distinct from 'RLS Eq 1:rls_teste_eq_treinador_a, RLS Eq 1:rls_teste_eq_treinador_b, RLS Eq Antiga:rls_teste_eq_treinador_a' then
+      v_falhas := v_falhas || ('vê: ' || coalesce(v_txt, '(nada)'));
+    end if;
+    begin
+      insert into public.team_coaches (team_id, user_id) values (v_e2, v_a);
+      v_falhas := v_falhas || 'inseriu em team_coaches'::text;
+    exception when insufficient_privilege then null;
+    end;
+    delete from public.team_coaches where team_id = v_e1;
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || format('apagou %s linhas de team_coaches', v_num); end if;
+    reset role;
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 8; teste := 'coordenador aprova com 1 treinador: aprovada; ao juntar o 2.º: ativa';
+  begin
+    perform pg_temp._cenario();
+    perform pg_temp._como(v_c);
+    insert into public.teams (nome, escalao) values ('RLS Proposta C', 'minis') returning id into v_id;
+    reset role;
+
+    perform pg_temp._como(v_coord);
+    update public.teams set estado = 'aprovada', aprovada_por = v_a where id = v_id;
+    reset role;
+    select format('%s/%s/%s', estado, aprovada_por = v_coord, aprovada_em is not null)
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'aprovada/t/t' then
+      raise exception using errcode = 'LVC01', message = 'depois de aprovar (estado/aprovada_por/aprovada_em): ' || v_txt;
+    end if;
+
+    perform pg_temp._como(v_coord);
+    insert into public.team_coaches (team_id, user_id) values (v_id, v_d);
+    reset role;
+    select format('%s/%s', estado, ativada_em is not null) into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'ativa/t' then
+      raise exception using errcode = 'LVC01', message = 'depois do 2.º treinador (estado/ativada_em): ' || v_txt;
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 9; teste := 'proposta que já tem 2 treinadores fica pendente e passa a ativa logo na aprovação';
+  begin
+    perform pg_temp._cenario();
+    perform pg_temp._como(v_c);
+    insert into public.teams (nome, escalao) values ('RLS Proposta C', 'minis') returning id into v_id;
+    reset role;
+
+    perform pg_temp._como(v_coord);
+    insert into public.team_coaches (team_id, user_id) values (v_id, v_d);
+    reset role;
+    select estado into v_txt from public.teams where id = v_id;
+    if v_txt <> 'pendente' then
+      raise exception using errcode = 'LVC01', message = 'com 2 treinadores e sem aprovação ficou ' || v_txt;
+    end if;
+
+    perform pg_temp._como(v_coord);
+    update public.teams set estado = 'aprovada' where id = v_id;
+    reset role;
+    select format('%s/%s/%s', estado, aprovada_por = v_coord, ativada_em is not null)
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'ativa/t/t' then
+      raise exception using errcode = 'LVC01', message = 'depois de aprovar (estado/aprovada_por/ativada_em): ' || v_txt;
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 10; teste := '3.º treinador rejeitado (pelo coordenador e mesmo como postgres)';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_coord);
+    begin
+      insert into public.team_coaches (team_id, user_id) values (v_e1, v_d);
+      v_falhas := v_falhas || 'coordenador juntou um 3.º treinador'::text;
+    exception when raise_exception then
+      if sqlerrm not like '%2 treinadores%' then v_falhas := v_falhas || ('erro inesperado: ' || sqlerrm); end if;
+    end;
+    reset role;
+    begin
+      insert into public.team_coaches (team_id, user_id) values (v_e1, v_d);
+      v_falhas := v_falhas || 'postgres juntou um 3.º treinador'::text;
+    exception when raise_exception then null;
+    end;
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 11; teste := 'só treinadores e coordenadores ativos treinam; nunca numa equipa arquivada';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_coord);
+    foreach v_id in array array[v_admin, v_inativo] loop
+      begin
+        insert into public.team_coaches (team_id, user_id) values (v_e2, v_id);
+        v_falhas := v_falhas || format('aceitou %s como treinador', v_id);
+      exception when raise_exception then null;
+      end;
+    end loop;
+    -- um coordenador pode treinar (e completa a equipa: fica ativa)
+    insert into public.team_coaches (team_id, user_id) values (v_e2, v_coord);
+    select estado into v_txt from public.teams where id = v_e2;
+    if v_txt <> 'ativa' then v_falhas := v_falhas || ('E2 com o coordenador ficou ' || v_txt); end if;
+    -- equipa arquivada
+    delete from public.team_coaches where team_id = v_e2 and user_id = v_coord;
+    update public.teams set estado = 'arquivada' where id = v_e2;
+    begin
+      insert into public.team_coaches (team_id, user_id) values (v_e2, v_d);
+      v_falhas := v_falhas || 'associou um treinador a uma equipa arquivada'::text;
+    exception when raise_exception then null;
+    end;
+    reset role;
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 12; teste := 'saída de um treinador: a equipa continua ativa e aparece em teams_alertas (só para o coordenador)';
+  begin
+    perform pg_temp._cenario();
+    perform pg_temp._como(v_coord);
+    delete from public.team_coaches where team_id = v_e1 and user_id = v_b;
+    select estado into v_txt from public.teams where id = v_e1;
+    if v_txt <> 'ativa' then
+      raise exception using errcode = 'LVC01', message = 'E1 com 1 treinador ficou ' || v_txt;
+    end if;
+    select n_treinadores into v_num from public.teams_alertas where team_id = v_e1;
+    if v_num is distinct from 1 then
+      raise exception using errcode = 'LVC01', message = format('teams_alertas para E1: %s (esperado 1 treinador)', v_num);
+    end if;
+    -- E2 (aprovada, não ativa) não é alerta
+    if exists (select 1 from public.teams_alertas where team_id = v_e2) then
+      raise exception using errcode = 'LVC01', message = 'E2 (aprovada) aparece em teams_alertas';
+    end if;
+    reset role;
+
+    perform pg_temp._como(v_a);
+    select count(*) into v_num from public.teams_alertas;
+    reset role;
+    if v_num <> 0 then
+      raise exception using errcode = 'LVC01', message = format('o treinador vê %s alertas', v_num);
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 13; teste := 'estados: ninguém põe ativa à mão; transições inválidas e mudança de época rejeitadas';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_coord);
+    begin
+      update public.teams set estado = 'ativa' where id = v_e2;
+      v_falhas := v_falhas || 'aprovada -> ativa à mão'::text;
+    exception when raise_exception then null;
+    end;
+    begin
+      update public.teams set estado = 'pendente' where id = v_e1;
+      v_falhas := v_falhas || 'ativa -> pendente'::text;
+    exception when raise_exception then null;
+    end;
+    begin
+      insert into public.teams (nome, escalao, estado) values ('RLS Ativa Direta', 'minis', 'ativa');
+      v_falhas := v_falhas || 'coordenador inseriu uma equipa ativa'::text;
+    exception when raise_exception then null;
+    end;
+    begin
+      update public.teams set epoca_id = v_ep_antiga where id = v_e1;
+      v_falhas := v_falhas || 'mudou a época de uma equipa'::text;
+    exception when raise_exception then null;
+    end;
+    -- arquivar e desarquivar: com 2 treinadores volta logo a ativa
+    update public.teams set estado = 'arquivada' where id = v_e1;
+    update public.teams set estado = 'aprovada' where id = v_e1;
+    select estado into v_txt from public.teams where id = v_e1;
+    if v_txt <> 'ativa' then v_falhas := v_falhas || ('E1 desarquivada ficou ' || v_txt); end if;
+    reset role;
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 14; teste := 'equipa criada pelo coordenador: aprovada por ele, sem proponente nem treinadores automáticos';
+  begin
+    perform pg_temp._cenario();
+    perform pg_temp._como(v_coord);
+    insert into public.teams (nome, escalao, estado, proposta_por)
+    values ('RLS Coord', 'infantis', 'aprovada', v_a) returning id into v_id;
+    reset role;
+    select format('%s/%s/%s/%s', estado, proposta_por is null, aprovada_por = v_coord,
+                  (select count(*) from public.team_coaches where team_id = v_id))
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'aprovada/t/t/0' then
+      raise exception using errcode = 'LVC01',
+        message = 'estado/proposta_por nulo/aprovada_por/n.º treinadores = ' || v_txt;
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 15; teste := 'escalão fora da lista rejeitado; nome único por época (repetível noutra época)';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    begin
+      insert into public.teams (nome, escalao) values ('RLS Escalão Mau', 'Juvenis');
+      v_falhas := v_falhas || 'aceitou o escalão "Juvenis" (texto em vez do código)'::text;
+    exception when foreign_key_violation then null;
+    end;
+    begin
+      insert into public.teams (nome, escalao) values ('RLS Eq 1', 'minis');
+      v_falhas := v_falhas || 'aceitou um nome repetido na mesma época'::text;
+    exception when unique_violation then null;
+    end;
+    insert into public.teams (nome, escalao, epoca_id) values ('RLS Eq 1', 'minis', v_ep_antiga);
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 16; teste := 'autoria de teams e team_coaches pelo trigger, nunca pelo cliente';
+  begin
+    perform pg_temp._cenario();
+    perform pg_temp._como(v_coord);
+    update public.teams
+    set descricao = 'editada', criado_por = v_a, criado_em = '2000-01-01', atualizado_por = v_a
+    where id = v_e2;
+    insert into public.team_coaches (team_id, user_id, criado_por, criado_em)
+    values (v_e2, v_d, v_a, '2000-01-01');
+    reset role;
+    select format('%s/%s/%s', criado_por is null, criado_em > '2001-01-01', atualizado_por = v_coord)
+      into v_txt from public.teams where id = v_e2;
+    if v_txt is distinct from 't/t/t' then
+      raise exception using errcode = 'LVC01',
+        message = 'teams (criado_por intacto/criado_em intacto/atualizado_por): ' || v_txt;
+    end if;
+    select format('%s/%s', criado_por = v_coord, criado_em > '2001-01-01')
+      into v_txt from public.team_coaches where team_id = v_e2 and user_id = v_d;
+    if v_txt is distinct from 't/t' then
+      raise exception using errcode = 'LVC01', message = 'team_coaches (criado_por/criado_em): ' || v_txt;
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 17; teste := 'events e attendances: treinador só nas suas equipas; coordenador em todas';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_a);
+    select coalesce(array_agg(id order by id), '{}') into v_ids from public.events where id in (v_ev1, v_ev2);
+    if v_ids is distinct from array[v_ev1] then v_falhas := v_falhas || format('A vê os eventos %s', v_ids); end if;
+    insert into public.attendances (event_id, athlete_id, status) values (v_ev1, v_at1, 'confirmado');
+    begin
+      insert into public.attendances (event_id, athlete_id, status) values (v_ev2, v_at2, 'confirmado');
+      v_falhas := v_falhas || 'A marcou presença noutra equipa'::text;
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+
+    perform pg_temp._como(v_coord);
+    select count(*) into v_num from public.events where id in (v_ev1, v_ev2);
+    if v_num <> 2 then v_falhas := v_falhas || format('o coordenador vê %s eventos', v_num); end if;
+    insert into public.attendances (event_id, athlete_id, status) values (v_ev2, v_at2, 'confirmado');
+    select count(*) into v_num from public.attendances where event_id in (v_ev1, v_ev2);
+    if v_num <> 2 then v_falhas := v_falhas || format('o coordenador vê %s presenças', v_num); end if;
+    reset role;
+
+    perform pg_temp._como(v_c);
+    select count(*) into v_num from public.attendances where event_id in (v_ev1, v_ev2);
+    reset role;
+    if v_num <> 1 then v_falhas := v_falhas || format('C vê %s presenças (esperado 1)', v_num); end if;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 99;
+  teste := 'RESUMO';
+  resultado := format('%s/%s passaram', v_passou, v_total);
+  detalhe := case when v_passou = v_total then 'tudo certo' else 'ver as linhas ❌ acima' end;
+  return next;
+end;
+$$;
+
+select * from pg_temp.testes_rls_equipas();
