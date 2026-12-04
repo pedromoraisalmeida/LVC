@@ -1,4 +1,4 @@
 {
   "lock": false,
-  "fmt": { "lineWidth": 120 }
+  "fmt": { "lineWidth": 120, "exclude": ["**/*.md"] }
 }

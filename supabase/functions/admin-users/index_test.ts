@@ -50,6 +50,8 @@ class Mundo implements Deps {
   chamadas: string[] = [];
   /** Simula o trigger handle_new_user: false = a linha de users não aparece. */
   triggerCriaPerfil = true;
+  /** true = o update do perfil não tem efeito (a verificação tem de o apanhar). */
+  perfilIgnorado = false;
   authRecusaPassword = false;
   falharEm = new Set<string>();
 
@@ -62,6 +64,7 @@ class Mundo implements Deps {
     c(ID.coord2, "coord2", "coordenador", true, 1);
     c(ID.trein, "trein", "treinador", true, 2);
     c(ID.inativo, "inativo", "coordenador", false);
+    for (const conta of this.contas.values()) conta.nome = conta.username;
   }
 
   private passo(nome: string) {
@@ -74,7 +77,7 @@ class Mundo implements Deps {
   }
   lerPerfil(id: string) {
     const c = this.contas.get(id);
-    return Promise.resolve(c ? { id: c.id, role: c.role, ativo: c.ativo } : null);
+    return Promise.resolve(c ? { id: c.id, role: c.role, ativo: c.ativo, nome: c.nome } : null);
   }
   existeUsername(username: string) {
     return Promise.resolve([...this.contas.values()].some((c) => c.username === username));
@@ -83,11 +86,15 @@ class Mundo implements Deps {
     this.passo("criarConta");
     if (this.authRecusaPassword) return Promise.resolve({ erro: "password_fraca" as const, mensagem: "fraca" });
     const id = ID.novo;
+    // Como o Auth real (adminUserCreate): o INSERT em auth.users vai sem o
+    // app_metadata do pedido, por isso o trigger cria a linha como treinador
+    // inativo com nome = username; o app_metadata é gravado depois.
     const conta: Conta = {
       id,
       username: d.username,
-      role: d.papel,
-      ativo: true,
+      nome: d.username,
+      role: "treinador",
+      ativo: false,
       banido: false,
       password: d.password,
       appRole: d.papel,
@@ -98,6 +105,12 @@ class Mundo implements Deps {
     return Promise.resolve({ id });
   }
   semPerfil = new Map<string, Conta>();
+  definirPerfil(id: string, p: { role: Papel; nome: string; ativo: boolean }) {
+    this.passo("definirPerfil");
+    const c = this.contas.get(id);
+    if (c && !this.perfilIgnorado) Object.assign(c, p); // sem linha: update de 0 linhas, sem erro
+    return Promise.resolve();
+  }
   apagarConta(id: string) {
     this.passo("apagarConta");
     this.contas.delete(id);
@@ -291,14 +304,18 @@ Deno.test("criar: coordenador cria treinador com password gerada (devolvida, nun
     password: PASSWORD_GERADA,
   });
   const c = m.contas.get(ID.novo)!;
-  assertEquals([c.username, c.role, c.appRole, c.ativo, c.password], [
+  assertEquals([c.username, c.nome, c.role, c.appRole, c.ativo, c.password], [
     "maria.s",
+    "Maria Silva",
     "treinador",
     "treinador",
     true,
     PASSWORD_GERADA,
   ]);
+  assertEquals(m.chamadas, ["criarConta", "definirPerfil"]);
   assertEquals(m.logs.length, 1);
+  assertEquals(m.logs[0].perfil_trigger, { existe: true, role: "treinador", ativo: false });
+  assertEquals(m.logs[0].perfil_final, undefined);
   assertEquals(m.logs[0].acao, "criar");
   assertEquals(m.logs[0].chamador, ID.coord);
   assertEquals(m.logs[0].status, 201);
@@ -386,9 +403,47 @@ Deno.test("criar: sem linha em users, a conta do Auth é desfeita", async () => 
   const r = await pedir(m, { acao: "criar", username: "novo", nome: "Novo", papel: "treinador" });
   assertEquals(r.status, 500);
   assertEquals(r.corpo.ok, false);
-  assertEquals(m.chamadas, ["criarConta", "apagarConta"]);
+  assertEquals(m.chamadas, ["criarConta", "definirPerfil", "apagarConta"]);
   assertEquals(m.semPerfil.size, 0);
   assertEquals(m.logs[0].desfeita, true);
+  assertEquals(m.logs[0].perfil_trigger, { existe: false });
+  assertEquals(m.logs[0].perfil_final, { existe: false });
+  semPasswordNosLogs(m, PASSWORD_GERADA);
+});
+
+Deno.test("criar: o perfil que o trigger deixou (treinador inativo) é corrigido, também para coordenador", async () => {
+  const m = new Mundo();
+  const r = await pedir(m, { acao: "criar", username: "nova.coord", nome: "Nova Coordenadora", papel: "coordenador" }, {
+    token: "tok-admin",
+  });
+  assertEquals(r.status, 201);
+  const c = m.contas.get(ID.novo)!;
+  assertEquals([c.role, c.nome, c.ativo, c.appRole], ["coordenador", "Nova Coordenadora", true, "coordenador"]);
+  assertEquals(m.logs[0].perfil_trigger, { existe: true, role: "treinador", ativo: false });
+});
+
+Deno.test("criar: falha ao definir o perfil desfaz a conta", async () => {
+  const m = new Mundo();
+  m.falharEm.add("definirPerfil");
+  const r = await pedir(m, { acao: "criar", username: "novo", nome: "Novo", papel: "treinador" });
+  assertEquals(r.status, 500);
+  assertEquals(m.chamadas, ["criarConta", "definirPerfil", "apagarConta"]);
+  assertEquals(m.contas.has(ID.novo), false);
+  assertEquals(m.logs[0].desfeita, true);
+  assertEquals(m.logs[0].perfil_final, { existe: false });
+  assertMatch(String(m.logs[0].erro_perfil), /definirPerfil/);
+});
+
+Deno.test("criar: perfil final errado desfaz a conta e o log mostra o que encontrou", async () => {
+  const m = new Mundo();
+  m.perfilIgnorado = true;
+  const r = await pedir(m, { acao: "criar", username: "novo", nome: "Nome Privado", papel: "treinador" });
+  assertEquals(r.status, 500);
+  assertEquals(m.chamadas, ["criarConta", "definirPerfil", "apagarConta"]);
+  assertEquals(m.contas.has(ID.novo), false);
+  assertEquals(m.logs[0].perfil_trigger, { existe: true, role: "treinador", ativo: false });
+  assertEquals(m.logs[0].perfil_final, { existe: true, role: "treinador", ativo: false });
+  assertFalse(JSON.stringify(m.logs).includes("Nome Privado"));
   semPasswordNosLogs(m, PASSWORD_GERADA);
 });
 

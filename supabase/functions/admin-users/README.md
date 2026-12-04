@@ -8,13 +8,13 @@ Pedido `POST` com JSON. Resposta `{ ok: true, ... }` ou `{ ok: false, erro }` (m
 
 | `acao` | Campos | Quem | Efeito | Resposta |
 |---|---|---|---|---|
-| `criar` | `username`, `nome`, `papel` (`treinador`/`coordenador`), `password`? | coordenador: só `treinador`; super_admin: os dois | Conta no Auth (`<username>@lvc.local`, email confirmado) com `app_metadata: { role, nome }`. A linha de `public.users` vem do trigger `handle_new_user` (ativa). Se não aparecer com o papel certo, a conta é apagada. | `201 { user_id, username, papel, password? }` |
+| `criar` | `username`, `nome`, `papel` (`treinador`/`coordenador`), `password`? | coordenador: só `treinador`; super_admin: os dois | Conta no Auth (`<username>@lvc.local`, email confirmado) com `app_metadata: { role, nome }`. O Auth grava o `app_metadata` só depois do INSERT, por isso o trigger `handle_new_user` cria a linha de `public.users` como treinador inativo; a função define a seguir `role`, `nome` e `ativo = true`. Se a linha não ficar certa, a conta é apagada. | `201 { user_id, username, papel, password? }` |
 | `repor_password` | `user_id`, `password`? | quem gere o papel da conta | `updateUserById` | `200 { user_id, password? }` |
 | `desativar` | `user_id` | idem | 1. `users.ativo = false` (o RLS corta logo o acesso); 2. sai de `team_coaches` nas equipas não arquivadas (a equipa continua ativa e aparece em `teams_alertas`, A1); 3. ban no Auth (sem login nem renovação do token) | `200 { ativo: false, equipas_removidas }` |
 | `reativar` | `user_id` | idem | Tira o ban e põe `ativo = true`. Não volta a pôr a conta nas equipas. | `200 { ativo: true }` |
 | `alterar_papel` | `user_id`, `papel` (`treinador`/`coordenador`) | só super_admin | `users.role` e `app_metadata.role` | `200 { papel }` |
 
-- **Password:** sem `password` no pedido, a função gera uma de 12 caracteres (sem 0/O/o, 1/l/I) e devolve-a **uma única vez**, na resposta. Com `password` (8 a 72 caracteres), usa essa e não a devolve. A password nunca é escrita nos logs: o log tem só `acao`, `chamador`, `alvo`, `username`, `papel`, `status`, `passo` e `erro`.
+- **Password:** sem `password` no pedido, a função gera uma de 12 caracteres (sem 0/O/o, 1/l/I) e devolve-a **uma única vez**, na resposta. Com `password` (8 a 72 caracteres), usa essa e não a devolve. A password nunca é escrita nos logs: o log tem só `acao`, `chamador`, `alvo`, `username`, `papel`, `status`, `passo` e `erro`. No `criar`, também `perfil_trigger` (o que o trigger criou: `{ existe, role, ativo }`) e, se a conta for desfeita, `perfil_final` (o que a verificação encontrou), `erro_perfil` e `desfeita`.
 - **Username:** 3 a 30 caracteres `[a-z0-9._-]`, convertido para minúsculas. Repetido: `409`.
 - **Limites:** ninguém cria nem gere contas `super_admin`, e ninguém atua sobre a própria conta.
 - **Códigos:** `400` pedido inválido, `401` sem sessão válida, `403` sem permissão ou origem recusada, `404` conta inexistente, `405` método, `409` username repetido, `500` erro interno.

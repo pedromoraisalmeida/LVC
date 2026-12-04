@@ -28,6 +28,7 @@ export interface Perfil {
   id: string;
   role: string;
   ativo: boolean;
+  nome?: string;
 }
 
 export type ResultadoCriarConta =
@@ -49,6 +50,8 @@ export interface Deps {
   tirarDasEquipas(id: string): Promise<number>;
   /** Muda users.role e app_metadata.role. */
   definirPapel(id: string, papel: Papel): Promise<void>;
+  /** Define papel, nome e ativo da linha de users de uma conta acabada de criar. */
+  definirPerfil(id: string, perfil: { role: Papel; nome: string; ativo: boolean }): Promise<void>;
   gerarPassword(): string;
   log(evento: Record<string, unknown>): void;
 }
@@ -234,14 +237,30 @@ async function criar(
   }
   registo.alvo = r.id;
 
-  // A linha de users vem do trigger handle_new_user; se não estiver certa,
-  // desfaz-se a conta no Auth.
-  registo.passo = "confirmar_perfil";
+  // O Auth insere a conta em auth.users SEM o app_metadata do pedido e só o
+  // grava num UPDATE a seguir, na mesma transação (adminUserCreate). O trigger
+  // handle_new_user corre no INSERT e cria a linha como treinador inativo, com
+  // nome = username. Por isso a função define o perfil explicitamente. Se algo
+  // falhar, desfaz-se a conta no Auth.
+  const resumo = (p: Perfil | null) => (p ? { existe: true, role: p.role, ativo: p.ativo } : { existe: false });
+  registo.passo = "ler_perfil_trigger";
+  try {
+    registo.perfil_trigger = resumo(await deps.lerPerfil(r.id));
+  } catch (_) {
+    registo.perfil_trigger = { erro: "leitura falhou" };
+  }
+
   let perfil: Perfil | null = null;
   try {
+    registo.passo = "definir_perfil";
+    await deps.definirPerfil(r.id, { role: papel as Papel, nome, ativo: true });
+    registo.passo = "confirmar_perfil";
     perfil = await deps.lerPerfil(r.id);
-  } catch (_) { /* tratado abaixo como perfil em falta */ }
-  if (!perfil || perfil.role !== papel || !perfil.ativo) {
+  } catch (e) {
+    registo.erro_perfil = e instanceof Error ? e.message : String(e);
+  }
+  if (!perfil || perfil.role !== papel || !perfil.ativo || perfil.nome !== nome) {
+    registo.perfil_final = resumo(perfil);
     registo.passo = "desfazer_conta";
     await deps.apagarConta(r.id);
     registo.desfeita = true;
@@ -358,7 +377,7 @@ export function depsReais(): Deps {
       return data.user.id;
     },
     async lerPerfil(id) {
-      const { data, error } = await admin.from("users").select("id, role, ativo").eq("id", id).maybeSingle();
+      const { data, error } = await admin.from("users").select("id, role, ativo, nome").eq("id", id).maybeSingle();
       if (error) throw new Error(`users: ${error.message}`);
       return data as Perfil | null;
     },
@@ -423,6 +442,10 @@ export function depsReais(): Deps {
         app_metadata: { ...(data.user.app_metadata ?? {}), role: papel },
       });
       if (e2) throw new Error(`app_metadata: ${e2.message}`);
+    },
+    async definirPerfil(id, { role, nome, ativo }) {
+      const { error } = await admin.from("users").update({ role, nome, ativo }).eq("id", id);
+      if (error) throw new Error(`users (perfil): ${error.message}`);
     },
     gerarPassword: () => gerarPasswordAleatoria(),
     log(evento) {
