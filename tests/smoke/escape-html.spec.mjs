@@ -3,17 +3,19 @@ import { SEED, abrirEquipa, entrar, vigiarConsola } from './helpers.mjs'
 
 // Escreve no LVC-dev: cria uma atleta temporária na equipa E2E Teste e apaga-a
 // no fim. Não tem a tag @readonly: não corre contra previews.
-// Só o super_admin pode gerir athletes (RLS), por isso a criação e a limpeza
-// são feitas com a sessão do admin, através do window.supabaseClient da app.
+// Desde a 2.3, a atleta (pessoa) e a inscrição são criadas pelo treinador, o que
+// também exercita o RLS novo pela API; só o coordenador apaga atletas, por isso
+// a limpeza é feita com a sessão dele. Tudo através do window.supabaseClient.
 
 const NOME_XSS = '<img src=x onerror=alert(1)>'
+const ATLETA_ID = 'e2e00000-0000-4000-8000-0000000000d1'
 const NUMERO = 99
 
-/** Abre uma página nova com login de admin e corre fn(supabaseClient, args) nela. */
-async function comoAdmin(browser, fn, args) {
+/** Abre uma página nova com login de um papel e corre fn(args) nela. */
+async function comoPapel(browser, papel, fn, args) {
   const page = await browser.newPage()
   try {
-    await entrar(page, 'admin')
+    await entrar(page, papel)
     return await page.evaluate(fn, args)
   } finally {
     await page.close()
@@ -21,11 +23,10 @@ async function comoAdmin(browser, fn, args) {
 }
 
 async function apagarAtleta(browser) {
-  const erro = await comoAdmin(browser, async ({ equipa, numero }) => {
-    const { error } = await window.supabaseClient
-      .from('athletes').delete().eq('team_id', equipa).eq('numero', numero)
+  const erro = await comoPapel(browser, 'coordenador', async (id) => {
+    const { error } = await window.supabaseClient.from('athletes').delete().eq('id', id)
     return error?.message ?? null
-  }, { equipa: SEED.equipa.id, numero: NUMERO })
+  }, ATLETA_ID)
   expect(erro).toBeNull()
 }
 
@@ -37,11 +38,13 @@ test.describe('Escape de HTML', () => {
   test('um nome de atleta com HTML aparece como texto nas presenças', async ({ browser, page }) => {
     // Limpa restos de uma execução anterior que tenha falhado a meio.
     await apagarAtleta(browser)
-    const erroInsert = await comoAdmin(browser, async ({ equipa, nome, numero }) => {
-      const { error } = await window.supabaseClient
-        .from('athletes').insert({ team_id: equipa, nome, numero, posicao: 'Central' })
-      return error?.message ?? null
-    }, { equipa: SEED.equipa.id, nome: NOME_XSS, numero: NUMERO })
+    const erroInsert = await comoPapel(browser, 'treinador', async ({ id, equipa, nome, numero }) => {
+      const pessoa = await window.supabaseClient.from('athletes').insert({ id, nome })
+      if (pessoa.error) return pessoa.error.message
+      const inscricao = await window.supabaseClient
+        .from('athlete_teams').insert({ athlete_id: id, team_id: equipa, numero, posicoes: ['central'] })
+      return inscricao.error?.message ?? null
+    }, { id: ATLETA_ID, equipa: SEED.equipa.id, nome: NOME_XSS, numero: NUMERO })
     expect(erroInsert).toBeNull()
 
     const erros = vigiarConsola(page)

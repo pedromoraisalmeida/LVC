@@ -37,4 +37,36 @@ test.describe('Presenças', () => {
 
     expect(erros).toEqual([])
   })
+
+  test('a lista segue as inscrições na data do evento', { tag: '@readonly' }, async ({ page }) => {
+    const erros = vigiarConsola(page)
+    await entrar(page, 'treinador')
+    await abrirEquipa(page, SEED.equipa.nome)
+
+    const abrirPresencas = async (eventId) => {
+      await page.locator(`[data-event-id="${eventId}"]`).click()
+      await page.getByRole('button', { name: '📋 Ver Presenças' }).click()
+      await expect(page.locator('#attendanceScreen')).toBeVisible()
+      await expect(page.locator('#attendanceContainer .loading')).toHaveCount(0)
+    }
+
+    // Treino de há 14 dias: a atleta que saiu há 10 dias ainda estava inscrita.
+    await abrirPresencas(SEED.treinoPassado)
+    await expect(page.locator('.attendance-item', { hasText: SEED.atletaSaida.nome })).toBeVisible()
+
+    await page.getByRole('button', { name: '← Voltar ao Calendário' }).click()
+    await expect(page.locator('#calendarScreen')).toBeVisible()
+
+    // Treino futuro: já não aparece. A dupla aparece com o número e as posições
+    // da inscrição nesta equipa.
+    await abrirPresencas(SEED.treinoFuturo)
+    await expect(page.locator('.attendance-item', { hasText: SEED.atleta })).toBeVisible()
+    await expect(page.locator('.attendance-item', { hasText: SEED.atletaSaida.nome })).toHaveCount(0)
+    await expect(page.locator('.attendance-item', { hasText: SEED.atletaDupla.nome }).locator('.position'))
+      .toHaveText('#10 · Central, Zona 4')
+    // Ordenadas por número: a nº 1 primeiro.
+    await expect(page.locator('.attendance-item .name').first()).toHaveText(SEED.atleta)
+
+    expect(erros).toEqual([])
+  })
 })

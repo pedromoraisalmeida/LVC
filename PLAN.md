@@ -68,8 +68,9 @@ Convenções:
   - Um trigger passa a equipa a `ativa` quando ela está aprovada **e** tem 2 treinadores.
   - Uma equipa ativa **continua ativa** se um treinador sair (A1). A vista `teams_alertas` assinala ao coordenador as equipas ativas com menos de 2 treinadores, para nomear um substituto.
 - **`team_coaches`**: `team_id`, `user_id`, PK composta. Um trigger rejeita um 3.º treinador em simultâneo e aceita apenas utilizadores com papel `treinador` ou `coordenador`.
-- **`athletes`** (a pessoa, independente da época): `id`, `nome`, `ano_nascimento` (opcional, para sugerir o escalão), `ee_nome`, `ee_telefone`, `ee_email` (opcional), `anonimizada_em`. Não guarda morada, cartão de cidadão, fotografia nem notas livres.
-- **`athlete_teams`** (inscrição da atleta numa equipa de uma época): `athlete_id`, `team_id`, `numero` (opcional), `entrada_em`, `saida_em`, com PK (`athlete_id`, `team_id`).
+- **`athletes`** (a pessoa, independente da época): `id`, `nome`, `ano_nascimento` (opcional, para sugerir o escalão), `anonimizada_em`. Não guarda morada, cartão de cidadão, fotografia nem notas livres.
+- **`athlete_contacts`** (1:1 com `athletes`, desde a 2.3): `ee_nome`, `ee_telefone`, `ee_email` (opcional). O treinador só os vê enquanto a atleta tiver uma inscrição em vigor numa equipa sua não arquivada; depois continua a ver o nome, para o histórico.
+- **`athlete_teams`** (inscrição da atleta numa equipa de uma época): `athlete_id`, `team_id`, `numero` (opcional), `posicoes` (opcional, várias, da lista fixa Distribuidora, Oposta, Central, Zona 4, Líbero), `entrada_em`, `saida_em`, com PK (`athlete_id`, `team_id`). A `saida_em` é o último dia em que a atleta conta.
   - "Remover" uma atleta, para o treinador, preenche `saida_em`. Apagar definitivamente fica só para o coordenador.
   - O histórico da atleta entre épocas e escalões é a lista destas inscrições (vista `v_historico_atleta`).
   - Uma atleta pode estar inscrita em 2 equipas da mesma época (A7). As presenças e a % são sempre calculadas por equipa.
