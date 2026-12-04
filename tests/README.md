@@ -3,6 +3,7 @@
 | Comando | O que corre | Precisa de |
 |---|---|---|
 | `npm run test:unit` | Vitest: funções puras (`tests/unit/`) | nada |
+| `npm run test:deno` | Deno: Edge Functions (`supabase/functions/*/index_test.ts`), sem rede | `deno` no `PATH` |
 | `npm run test:smoke` | Playwright: testes de fumo (`tests/smoke/`) contra a app local ligada ao **LVC-dev**, em telemóvel (390×844, toque) e desktop | `.env.test`, Chromium |
 | `BASE_URL=<url> npm run test:smoke -- --grep @readonly` | Só os testes que não escrevem, contra um URL publicado (ex.: preview da Vercel) | `.env.test` |
 
@@ -43,6 +44,10 @@ Ficheiros `supabase/tests/rls_<tema>.sql`. Correm-se no SQL Editor do LVC-dev de
 | `rls_atletas.sql` | `20261206100000_atletas_inscricoes` | esquema novo de `athletes` e políticas antigas fora; `anon` sem acesso; colunas protegidas; dados migrados; visibilidade por papel (incluindo a atleta em 2 equipas); contactos do EE só com inscrição em vigor e equipa não arquivada; criar e inscrever (com `RETURNING`); não inscrever atletas de outras equipas; equipa pendente aceite e arquivada recusada; saída, número livre e número repetido; só o coordenador apaga; `CHECK` de datas e posições; edição; `v_historico_atleta` |
 
 A reversão de cada migração está em `supabase/reversoes/` e as previsões (só leitura, para correr antes de aplicar) em `supabase/diagnostico/`: `previsao_papeis_2_1.sql` (papéis) e `previsao_equipas_2_2.sql` (equipas e ligações de treinador) e `previsao_atletas_2_3.sql` (inscrição de cada atleta e posições que não convertem). As reversões correm pela ordem inversa: a da 2.3 antes da da 2.2, e esta antes da da 2.1.
+
+## Testes das Edge Functions (Deno)
+
+`npm run test:deno` (ou `deno test --no-lock supabase/functions/`). Na VM claude-dev, o Deno está em `~/.deno/bin`. Os testes trocam o Auth e a BD por falsos: não precisam de rede nem de credenciais. O deploy é feito à mão no painel; ver o `README.md` de cada função (ex.: `supabase/functions/admin-users/README.md`).
 
 ## Testes unitários
 
