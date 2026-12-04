@@ -15,7 +15,6 @@ export const SEED = {
 const PAPEIS = {
   treinador: 'E2E_TREINADOR',
   coordenador: 'E2E_COORDENADOR',
-  jogador: 'E2E_JOGADOR',
   admin: 'E2E_ADMIN',
 }
 

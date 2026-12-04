@@ -516,9 +516,8 @@ window.testGetTeamInfo = async function() {
         users (
           id,
           email,
-          nome,
-          numero,
-          posicao
+          username,
+          nome
         )
       `)
       .eq('team_id', id)

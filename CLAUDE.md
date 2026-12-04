@@ -30,10 +30,12 @@ Deploy: a Vercel corre `npm ci` e `npm run build` e serve o `dist/` (`vercel.jso
 
 ## Modelo de dados e autenticação (Supabase)
 
-- Tabelas usadas pelo frontend: `users`, `teams`, `user_teams` (ligação utilizador↔equipa com `role`), `events`, `athletes`, `attendances`, `justifications`. As tabelas `messages`, `competition_series` e `competition_standings` ainda existem na base de dados, mas já não são usadas (saem numa migração da Fase 2). O esquema atual (tabelas, colunas, políticas RLS, privilégios e triggers) está documentado em `docs/esquema-atual.md`, e a consulta para o voltar a levantar em `docs/consulta-esquema.sql`. Ainda não há migrações versionadas.
+- Tabelas usadas pelo frontend: `users`, `teams`, `user_teams` (ligação utilizador↔equipa com `role`), `events`, `athletes`, `attendances`, `justifications`. As tabelas `messages`, `competition_series` e `competition_standings` ainda existem na base de dados, mas já não são usadas (saem numa migração da Fase 2). O esquema de produção antes da Fase 2 (tabelas, colunas, políticas RLS, privilégios e triggers) está documentado em `docs/esquema-atual.md`, e a consulta para o voltar a levantar em `docs/consulta-esquema.sql`. As alterações desde então estão nas migrações. As tabelas `escaloes` e `epocas` existem desde a 2.1.
 - As presenças e o relatório de assiduidade baseiam-se na tabela `athletes`, não em `users` (houve uma migração recente nesse sentido).
 - Autenticação por username: o username é convertido em `${username}@LVC.local` antes de chamar o Supabase Auth.
-- Papéis: `super_admin` (global, em `users.role`; dá acesso ao ecrã de gestão), e `coordenador`, `treinador` e `jogador` (por equipa, em `user_teams.role`).
+- Papéis (desde a tarefa 2.1): `users.role` é `super_admin`, `coordenador` ou `treinador`, todos globais, e `users.ativo` desliga uma conta (o RLS não lhe dá acesso a nada além da própria linha). O papel `jogador` desapareceu. Até à 2.2, as equipas de cada treinador continuam em `user_teams`. O cliente só pode alterar o próprio `users.nome` (privilégios por coluna); o papel de uma conta nova vem de `raw_app_meta_data.role` (trigger `handle_new_user`), e sem ele a conta fica inativa.
+- `anon` não tem privilégios em `public`, e as funções de `public` não têm `EXECUTE` para `PUBLIC`: uma função nova chamada pelo cliente precisa de `grant execute ... to authenticated`. Helpers de RLS: `app_role()`, `is_coord()`, `is_coach_of(team_id)`, `can_manage_team(team_id)`, `partilha_equipa(user_id)`.
+- Migrações em `supabase/migrations/`, reversões em `supabase/reversoes/`, testes RLS em `supabase/tests/` (ver `tests/README.md`).
 - A criação de utilizadores chama `supabaseClient.auth.admin.createUser`, o que exige a service role key e por isso não funciona com a anon key no browser.
 
 ## Convenções
