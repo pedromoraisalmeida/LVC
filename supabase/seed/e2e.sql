@@ -12,12 +12,15 @@
 -- sempre eventos passados e futuros.
 --
 -- Utilizadores de teste (opcional): se já existirem no Auth contas com estes
--- usernames, o seed associa-as às equipas e define os papéis. Se não existirem,
--- essa parte não faz nada.
---   e2e_admin        -> users.role = 'super_admin'
---   e2e_coordenador  -> coordenador de "E2E Teste"
+-- usernames, o seed define os papéis (users.role, desde a tarefa 2.1), ativa-as
+-- e associa-as às equipas. Se não existirem, essa parte não faz nada.
+--   e2e_admin        -> super_admin
+--   e2e_coordenador  -> coordenador (global); também coordena "E2E Teste"
 --   e2e_treinador    -> treinador de "E2E Teste"
---   e2e_jogador      -> jogador de "E2E Teste"
+--   e2e_jogador      -> conta antiga: fica inativa e sem equipa (o papel
+--                       jogador desapareceu na tarefa 2.1)
+-- As contas criadas no painel do Auth chegam como treinador inativo (ver o
+-- handle_new_user); voltar a correr este seed depois de as criar.
 -- (o login usa <username>@LVC.local; o Auth guarda o email em minúsculas)
 -- =============================================================================
 
@@ -100,14 +103,19 @@ where a.team_id = 'e2e00000-0000-4000-8000-000000000001';
 -- Utilizadores de teste (só se já existirem)
 -- -----------------------------------------------------------------------------
 
-update public.users set role = 'super_admin'
-where lower(email) = 'e2e_admin@lvc.local';
+update public.users u
+set role  = v.role,
+    ativo = v.ativo
+from (values ('e2e_admin@lvc.local',       'super_admin', true),
+             ('e2e_coordenador@lvc.local', 'coordenador', true),
+             ('e2e_treinador@lvc.local',   'treinador',   true),
+             ('e2e_jogador@lvc.local',     'treinador',   false)) as v(email, role, ativo)
+where lower(u.email) = v.email;
 
 insert into public.user_teams (user_id, team_id, role)
 select u.id, 'e2e00000-0000-4000-8000-000000000001', v.role
 from (values ('e2e_coordenador@lvc.local', 'coordenador'),
-             ('e2e_treinador@lvc.local',   'treinador'),
-             ('e2e_jogador@lvc.local',     'jogador')) as v(email, role)
+             ('e2e_treinador@lvc.local',   'treinador')) as v(email, role)
 join public.users u on lower(u.email) = v.email;
 
 commit;

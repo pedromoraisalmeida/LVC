@@ -16,7 +16,7 @@ sudo npx playwright install-deps chromium
 cp .env.test.example .env.test   # e preencher; nunca com dados de produção
 ```
 
-O LVC-dev tem de ter a migração base e o seed aplicados (`supabase/migrations/`, `supabase/seed/e2e.sql`) e as contas `e2e_*`. Os testes usam os UUID fixos do seed. Se os dados ficarem num estado estranho, voltar a correr o seed repõe-nos.
+O LVC-dev tem de ter as migrações e o seed aplicados (`supabase/migrations/`, `supabase/seed/e2e.sql`) e as contas `e2e_admin`, `e2e_coordenador` e `e2e_treinador`. As contas criadas no painel do Auth ficam inativas até se voltar a correr o seed, que lhes dá o papel. Os testes usam os UUID fixos do seed. Se os dados ficarem num estado estranho, voltar a correr o seed repõe-nos.
 
 ## Como funcionam
 
@@ -27,6 +27,20 @@ O LVC-dev tem de ter a migração base e o seed aplicados (`supabase/migrations/
 - Um teste sem credenciais para o papel de que precisa é saltado (skip), com a indicação da variável em falta.
 - Alguns testes de fumo verificam valores exatos do seed (ex.: cartões do relatório de assiduidade). Valores que a app mostra mal hoje estão marcados `DEFEITO CONHECIDO` no código do teste: o teste descreve o comportamento atual, e muda quando o defeito for corrigido.
 - Depois de uma falha: relatório em `playwright-report/` (`npx playwright show-report`) e traces em `test-results/`.
+
+## Testes de SQL (RLS e privilégios)
+
+Ficheiros `supabase/tests/rls_<tema>.sql`. Correm-se no SQL Editor do LVC-dev depois de aplicar a migração respetiva: colar o ficheiro todo e carregar em Run (ou `psql "<connection string do dev>" -f supabase/tests/rls_<tema>.sql`).
+
+- O resultado é uma tabela com uma linha por teste (`✅ passou` / `❌ falhou`, com o detalhe do erro) e uma linha final `RESUMO` (ex.: `12/12 passaram`).
+- Não deixam nada na base de dados: cada teste corre num bloco que acaba com um erro propositado (SQLSTATE `LVC00`) e desfaz o que criou, incluindo as contas de teste em `auth.users` (usernames `rls_teste_*`).
+- Os papéis são simulados como no PostgREST: `set local role authenticated`/`anon` e `request.jwt.claims` com o `sub` do utilizador.
+
+| Ficheiro | Migração | O que testa |
+|---|---|---|
+| `rls_utilizadores.sql` | `20261204100000_papeis_epocas_escaloes` | `anon` sem privilégios (tabelas, funções, objetos futuros); `users` (papéis, privilégios por coluna, visibilidade); `handle_new_user`; `epocas`; `escaloes`; dados migrados |
+
+A reversão de cada migração está em `supabase/reversoes/` e a previsão da conversão de papéis (só leitura, para correr antes de aplicar) em `supabase/diagnostico/previsao_papeis_2_1.sql`.
 
 ## Testes unitários
 
