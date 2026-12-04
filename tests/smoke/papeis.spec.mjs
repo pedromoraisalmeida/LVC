@@ -54,7 +54,7 @@ test.describe('Sem login (anon)', () => {
     await page.goto('/')
     await expect(page.locator('#loginScreen')).toBeVisible()
     const resultados = await page.evaluate(async () => {
-      const tabelas = ['users', 'teams', 'user_teams', 'athletes', 'events',
+      const tabelas = ['users', 'teams', 'team_coaches', 'teams_alertas', 'athletes', 'events',
         'attendances', 'justifications', 'epocas', 'escaloes']
       const saida = {}
       for (const t of tabelas) {

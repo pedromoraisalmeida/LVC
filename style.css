@@ -389,6 +389,26 @@ h3 {
   margin-bottom: 12px;
 }
 
+/* Estado da equipa (tarefa 2.2): ao lado do escalão */
+.team-card .team-estado {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-light);
+}
+
+.team-card .team-estado.ativa {
+  color: #2e7d32;
+}
+
+.team-card .team-estado.pendente {
+  color: #b26a00;
+}
+
 .team-card .team-info {
   font-size: 13px;
   color: var(--text-light);

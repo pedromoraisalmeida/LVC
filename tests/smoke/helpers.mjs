@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test'
 export const SEED = {
   equipa: { id: 'e2e00000-0000-4000-8000-000000000001', nome: 'E2E Teste' },
   outraEquipa: { id: 'e2e00000-0000-4000-8000-000000000002', nome: 'E2E Outra Equipa' },
+  // Equipa da época 2025/26 treinada pelo e2e_treinador (não aparece no dashboard)
+  equipaEpocaAnterior: { id: 'e2e00000-0000-4000-8000-000000000003', nome: 'E2E Época Anterior' },
   // Treino futuro (current_date + 2), sem presenças marcadas pelo seed
   treinoFuturo: 'e2e00000-0000-4000-8000-0000000000e5',
   jogoFuturo: 'e2e00000-0000-4000-8000-0000000000e7',

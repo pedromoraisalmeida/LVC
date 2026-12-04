@@ -1,6 +1,8 @@
 -- =============================================================================
 -- Testes RLS e de privilégios da tarefa 2.1 (users, epocas, escaloes, anon)
 -- =============================================================================
+-- Desde a tarefa 2.2 o cenário usa teams por época e team_coaches: correr depois
+-- da migração 20261205100000_equipas_epoca.
 -- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
 -- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_utilizadores.sql).
 -- Resultado: uma tabela com uma linha por teste (✅ passou / ❌ falhou, com o
@@ -34,14 +36,15 @@ begin
   perform pg_temp._conta('7e570000-0000-4000-8000-0000000000a5', 'rls_teste_super_admin', '{"role":"super_admin"}');
   perform pg_temp._conta('7e570000-0000-4000-8000-0000000000a6', 'rls_teste_inativo');
 
-  insert into public.teams (id, name, escalao) values
-    ('7e570000-0000-4000-8000-0000000000c1', 'RLS Teste 1', 'Juvenis'),
-    ('7e570000-0000-4000-8000-0000000000c2', 'RLS Teste 2', 'Iniciados');
+  -- Desde a 2.2: equipas por época (a atual, por omissão) e team_coaches.
+  insert into public.teams (id, nome, escalao, estado) values
+    ('7e570000-0000-4000-8000-0000000000c1', 'RLS Teste 1', 'juvenis', 'aprovada'),
+    ('7e570000-0000-4000-8000-0000000000c2', 'RLS Teste 2', 'iniciados', 'aprovada');
 
-  insert into public.user_teams (user_id, team_id, role) values
-    ('7e570000-0000-4000-8000-0000000000a1', '7e570000-0000-4000-8000-0000000000c1', 'treinador'),
-    ('7e570000-0000-4000-8000-0000000000a2', '7e570000-0000-4000-8000-0000000000c1', 'treinador'),
-    ('7e570000-0000-4000-8000-0000000000a3', '7e570000-0000-4000-8000-0000000000c2', 'treinador');
+  insert into public.team_coaches (team_id, user_id) values
+    ('7e570000-0000-4000-8000-0000000000c1', '7e570000-0000-4000-8000-0000000000a1'),
+    ('7e570000-0000-4000-8000-0000000000c1', '7e570000-0000-4000-8000-0000000000a2'),
+    ('7e570000-0000-4000-8000-0000000000c2', '7e570000-0000-4000-8000-0000000000a3');
 end;
 $$;
 
@@ -474,16 +477,13 @@ begin
   v_total := v_total + 1; return next;
 
   -- ---------------------------------------------------------------------------
-  n := 12; teste := 'dados migrados: só os 3 papéis, nenhum jogador em user_teams, época atual 2026/27';
+  -- (user_teams saiu na 2.2; os dados de team_coaches são testados em rls_equipas.sql)
+  n := 12; teste := 'dados migrados: só os 3 papéis, época atual 2026/27';
   begin
     v_falhas := '{}';
     select string_agg(distinct role, ', ') into v_txt
     from public.users where role not in ('super_admin', 'coordenador', 'treinador');
     if v_txt is not null then v_falhas := v_falhas || ('users.role: ' || v_txt); end if;
-
-    select string_agg(distinct role, ', ') into v_txt
-    from public.user_teams where role not in ('treinador', 'coordenador', 'super_admin');
-    if v_txt is not null then v_falhas := v_falhas || ('user_teams.role: ' || v_txt); end if;
 
     select string_agg(format('%s (%s a %s)', nome, data_inicio, data_fim), ', ') into v_txt
     from public.epocas where atual;
