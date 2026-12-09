@@ -1,6 +1,7 @@
 -- =============================================================================
 -- Testes RLS e de triggers da tarefa 2.2 (teams por época, team_coaches,
--- estados, teams_alertas, events e attendances)
+-- estados, teams_alertas, events e attendances), mais o teste 18 da tarefa 3.1
+-- (ecrã "Equipas" do coordenador, sem migração)
 -- =============================================================================
 -- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
 -- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_equipas.sql), depois de aplicar
@@ -650,6 +651,77 @@ begin
     select count(*) into v_num from public.attendances where event_id in (v_ev1, v_ev2);
     reset role;
     if v_num <> 1 then v_falhas := v_falhas || format('C vê %s presenças (esperado 1)', v_num); end if;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  -- Tarefa 3.1 (ecrã "Equipas" do coordenador): sem migração; confirma as
+  -- regras de que o ecrã depende.
+  n := 18; teste := 'ecrã Equipas: coordenador edita e arquiva; treinador não edita equipas aprovadas ou ativas; arquivar tira os contactos do EE ao treinador';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    insert into public.athlete_contacts (athlete_id, ee_nome, ee_telefone)
+    values (v_at1, 'RLS EE 1', '900000018');
+
+    -- coordenador edita nome, escalão e descrição de uma equipa ativa: o estado não muda
+    perform pg_temp._como(v_coord);
+    update public.teams set nome = 'RLS Eq 1 Editada', escalao = 'juniores', descricao = 'nova'
+    where id = v_e1;
+    get diagnostics v_num = row_count;
+    reset role;
+    select format('%s/%s/%s/%s', nome, escalao, descricao, estado) into v_txt
+    from public.teams where id = v_e1;
+    if v_num <> 1 or v_txt is distinct from 'RLS Eq 1 Editada/juniores/nova/ativa' then
+      v_falhas := v_falhas || format('edição do coordenador: %s linha(s), %s', v_num, v_txt);
+    end if;
+
+    -- treinador A (E1, ativa) e C (E2, aprovada) não editam as suas equipas
+    perform pg_temp._como(v_a);
+    update public.teams set nome = 'RLS Treinador A' where id = v_e1;
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || 'treinador editou a sua equipa ativa'::text; end if;
+    reset role;
+    perform pg_temp._como(v_c);
+    update public.teams set descricao = 'RLS Treinador C' where id = v_e2;
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || 'treinador editou a sua equipa aprovada'::text; end if;
+    reset role;
+
+    -- antes de arquivar: A vê o contacto do EE da atleta de E1
+    perform pg_temp._como(v_a);
+    select count(*) into v_num from public.athlete_contacts where athlete_id = v_at1;
+    reset role;
+    if v_num <> 1 then v_falhas := v_falhas || format('antes de arquivar, A vê %s contactos', v_num); end if;
+
+    -- coordenador arquiva E1
+    perform pg_temp._como(v_coord);
+    update public.teams set estado = 'arquivada' where id = v_e1;
+    reset role;
+
+    -- depois: A deixa de ver o contacto, mas continua a ver a atleta e a equipa
+    perform pg_temp._como(v_a);
+    select count(*) into v_num from public.athlete_contacts where athlete_id = v_at1;
+    if v_num <> 0 then v_falhas := v_falhas || 'treinador ainda vê o contacto do EE de uma equipa arquivada'::text; end if;
+    select count(*) into v_num from public.athletes where id = v_at1;
+    if v_num <> 1 then v_falhas := v_falhas || 'treinador deixou de ver o nome da atleta (histórico)'::text; end if;
+    select count(*) into v_num from public.teams where id = v_e1 and estado = 'arquivada';
+    if v_num <> 1 then v_falhas := v_falhas || 'treinador deixou de ver a equipa arquivada'::text; end if;
+    reset role;
+
+    -- o coordenador continua a ver o contacto
+    perform pg_temp._como(v_coord);
+    select count(*) into v_num from public.athlete_contacts where athlete_id = v_at1;
+    reset role;
+    if v_num <> 1 then v_falhas := v_falhas || 'coordenador deixou de ver o contacto'::text; end if;
 
     if cardinality(v_falhas) > 0 then
       raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');

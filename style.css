@@ -1582,6 +1582,7 @@ tbody tr:first-child {
   #eventDetailsScreen,
   #attendanceScreen,
   #managementScreen,
+  #teamsManagementScreen,
   #eventsManagementScreen {
     padding-top: 120px;
   }
@@ -1870,6 +1871,7 @@ tbody tr:first-child {
   #eventDetailsScreen,
   #attendanceScreen,
   #managementScreen,
+  #teamsManagementScreen,
   #eventsManagementScreen {
     padding-top: 100px;
   }
@@ -1916,5 +1918,89 @@ tbody tr:first-child {
   .status-btn {
     padding: 6px 8px;
     font-size: 11px;
+  }
+}
+
+/* ECRÃ EQUIPAS DO COORDENADOR (tarefa 3.1) */
+.equipas-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+
+.equipas-filtros .form-group {
+  margin-bottom: 0;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.equipas-arquivadas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--text-dark);
+  cursor: pointer;
+}
+
+.equipas-arquivadas input {
+  width: 20px;
+  height: 20px;
+}
+
+.team-card.equipa-gestao {
+  cursor: default;
+}
+
+.team-card.equipa-gestao:hover {
+  transform: none;
+}
+
+.team-card.equipa-gestao.arquivada {
+  opacity: 0.7;
+  border-left-color: var(--text-light);
+}
+
+.team-card .team-estado.aprovada {
+  color: var(--primary-blue);
+}
+
+.team-card .equipa-descricao {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.team-card.equipa-gestao h3 {
+  overflow-wrap: anywhere;
+}
+
+.team-card.equipa-gestao .event-actions .btn-edit,
+.team-card.equipa-gestao .event-actions .btn-delete {
+  flex: 1;
+  min-height: 40px;
+}
+
+#teamFormContainer textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 16px; /* 16px evita o zoom do iOS ao focar */
+  font-family: inherit;
+  resize: vertical;
+}
+
+#teamFormContainer textarea:focus {
+  outline: none;
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 3px rgba(44, 90, 160, 0.1);
+}
+
+@media (max-width: 480px) {
+  .equipas-filtros .form-group {
+    max-width: none;
   }
 }

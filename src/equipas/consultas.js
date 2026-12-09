@@ -96,3 +96,102 @@ export async function guardarEquipasDoTreinador(cliente, userId, atuais, selecio
   }
   return { sair, entrar }
 }
+
+// ---------------------------------------------------------------------------
+// Ecrã "Equipas" do coordenador (tarefa 3.1)
+// ---------------------------------------------------------------------------
+
+/** Todas as épocas, da mais recente para a mais antiga. */
+export async function listarEpocas(cliente) {
+  const { data, error } = await cliente
+    .from('epocas')
+    .select('id, nome, data_inicio, data_fim, atual')
+    .order('data_inicio', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+/** Lista fixa de escalões, pela ordem. */
+export async function listarEscaloes(cliente) {
+  const { data, error } = await cliente
+    .from('escaloes')
+    .select('codigo, nome, ordem')
+    .order('ordem', { ascending: true })
+  if (error) throw error
+  return data
+}
+
+/**
+ * Todas as equipas de uma época (arquivadas incluídas), com o número de
+ * treinadores. A ordenação fica para equipasVisiveis.
+ * @returns {Promise<Array<{id, nome, descricao, estado, escalao, escalaoNome,
+ *   escalaoOrdem, nTreinadores}>>}
+ */
+export async function equipasDaEpoca(cliente, epocaId) {
+  const { data: equipas, error } = await cliente
+    .from('teams')
+    .select('id, nome, descricao, estado, escalao, escaloes(nome, ordem)')
+    .eq('epoca_id', epocaId)
+  if (error) throw error
+
+  const contagem = new Map()
+  if (equipas.length > 0) {
+    const { data: ligacoes, error: erroLigacoes } = await cliente
+      .from('team_coaches')
+      .select('team_id')
+      .in('team_id', equipas.map(t => t.id))
+    if (erroLigacoes) throw erroLigacoes
+    for (const l of ligacoes) contagem.set(l.team_id, (contagem.get(l.team_id) ?? 0) + 1)
+  }
+
+  return equipas.map(t => ({
+    id: t.id,
+    nome: t.nome,
+    descricao: t.descricao,
+    estado: t.estado,
+    escalao: t.escalao,
+    escalaoNome: t.escaloes?.nome ?? t.escalao,
+    escalaoOrdem: t.escaloes?.ordem,
+    nTreinadores: contagem.get(t.id) ?? 0,
+  }))
+}
+
+/**
+ * Cria uma equipa aprovada (coordenador): passa a ativa quando tiver 2
+ * treinadores (trigger).
+ */
+export async function criarEquipa(cliente, epocaId, { nome, escalao, descricao }) {
+  const { data, error } = await cliente
+    .from('teams')
+    .insert({ epoca_id: epocaId, nome, escalao, descricao, estado: 'aprovada' })
+    .select('id, estado')
+    .single()
+  if (error) throw error
+  return data
+}
+
+/** Edita nome, escalão e descrição (a época e o estado não mudam aqui). */
+export async function editarEquipa(cliente, teamId, { nome, escalao, descricao }) {
+  const { data, error } = await cliente
+    .from('teams')
+    .update({ nome, escalao, descricao })
+    .eq('id', teamId)
+    .select('id')
+  if (error) throw error
+  if (data.length === 0) throw new Error('Sem permissão para alterar esta equipa.')
+}
+
+/**
+ * Muda o estado ('arquivada' para arquivar, 'aprovada' para desarquivar) e
+ * devolve o estado final (o trigger pode pôr 'ativa').
+ */
+export async function mudarEstadoEquipa(cliente, teamId, estado) {
+  const { data, error } = await cliente
+    .from('teams')
+    .update({ estado })
+    .eq('id', teamId)
+    .select('estado')
+  if (error) throw error
+  if (data.length === 0) throw new Error('Sem permissão para alterar esta equipa.')
+  return data[0].estado
+}

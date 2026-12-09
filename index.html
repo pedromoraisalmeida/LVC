@@ -59,6 +59,11 @@
             <div class="action-icon">📊</div>
             <div class="action-label">Assiduidade</div>
           </button>
+          <!-- Só para coordenador e super_admin (showDashboard mostra-o) -->
+          <button id="teamsMgmtBtn" class="action-btn" onclick="showTeamsManagement()" title="Gerir as equipas de cada época" style="display: none;">
+            <div class="action-icon">🏐</div>
+            <div class="action-label">Equipas</div>
+          </button>
         </div>
 
         <h2 id="teamsTitle">Equipas</h2>
@@ -133,6 +138,67 @@
       <div class="content">
         <div id="usersListContainer" class="users-table">
           <p class="loading">Carregando utilizadores...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ECRÃ: EQUIPAS DO COORDENADOR (tarefa 3.1) -->
+  <div id="teamsManagementScreen" class="screen" style="display: none;">
+    <div class="container">
+      <div class="header">
+        <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
+        <h1>🏐 Equipas</h1>
+        <button id="novaEquipaBtn" class="btn-primary" onclick="showCreateTeamForm()" style="margin: 0;">➕ Nova Equipa</button>
+      </div>
+
+      <div class="content">
+        <div class="equipas-filtros">
+          <div class="form-group">
+            <label for="equipasEpoca">Época</label>
+            <select id="equipasEpoca" onchange="loadTeamsManagement()"></select>
+          </div>
+          <label class="equipas-arquivadas">
+            <input type="checkbox" id="equipasMostrarArquivadas" onchange="renderTeamsManagement()">
+            Mostrar arquivadas
+          </label>
+        </div>
+
+        <div id="equipasListContainer" class="equipas-lista">
+          <p class="loading">Carregando equipas...</p>
+        </div>
+
+        <!-- Formulário criar/editar equipa -->
+        <div id="teamFormContainer" class="event-form-modal" style="display: none;">
+          <div class="modal-content">
+            <button type="button" onclick="closeTeamForm()" class="btn-close" aria-label="Fechar">✕</button>
+            <h2 id="teamFormTitle">Nova Equipa</h2>
+            <p id="teamFormEpoca" class="form-nota"></p>
+
+            <form id="teamForm" onsubmit="saveTeam(event)">
+              <div class="form-group">
+                <label for="teamFormNome">Nome</label>
+                <input type="text" id="teamFormNome" required maxlength="80" placeholder="ex: Juvenis A" autocomplete="off">
+              </div>
+
+              <div class="form-group">
+                <label for="teamFormEscalao">Escalão</label>
+                <select id="teamFormEscalao" required></select>
+              </div>
+
+              <div class="form-group">
+                <label for="teamFormDescricao">Descrição (opcional)</label>
+                <textarea id="teamFormDescricao" rows="3" maxlength="500"></textarea>
+              </div>
+
+              <p id="teamFormErro" class="error" style="display: none;"></p>
+
+              <div class="form-actions">
+                <button type="submit" id="teamFormGuardar" class="btn-primary">Guardar</button>
+                <button type="button" onclick="closeTeamForm()" class="btn-secondary">Cancelar</button>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
     </div>
