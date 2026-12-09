@@ -65,15 +65,34 @@
           </button>
         </div>
 
-        <!-- Só para coordenador e super_admin, quando há equipas ativas com menos de 2 treinadores (3.2) -->
+        <!-- Só para coordenador e super_admin: equipas ativas ou aprovadas com menos
+             de 2 treinadores (3.2, 3.3) e propostas de equipa por aprovar (3.3) -->
         <div id="dashboardAviso" class="aviso-treinadores aviso-dashboard" style="display: none;" role="status">
-          <span id="dashboardAvisoTexto"></span>
-          <button type="button" class="btn-edit" onclick="showTeamsManagement()">Ver equipas</button>
+          <div id="dashboardAvisoTreinadores" class="aviso-linha" style="display: none;">
+            <span id="dashboardAvisoTexto"></span>
+            <button type="button" class="btn-edit" onclick="showTeamsManagement()">Ver equipas</button>
+          </div>
+          <div id="dashboardAvisoPropostas" class="aviso-linha" style="display: none;">
+            <span id="dashboardAvisoPropostasTexto"></span>
+            <button type="button" class="btn-edit" onclick="showProposals()">Ver propostas</button>
+          </div>
         </div>
 
-        <h2 id="teamsTitle">Equipas</h2>
+        <p id="dashboardMensagem" class="success gestao-aviso" style="display: none;" aria-live="polite"></p>
+
+        <div class="equipas-titulo">
+          <h2 id="teamsTitle">Equipas</h2>
+          <!-- Só para treinadores (3.3); o coordenador cria equipas no ecrã Equipas -->
+          <button type="button" id="proporEquipaBtn" class="btn-primary" onclick="showProposeTeamForm()" style="display: none;">➕ Propor equipa</button>
+        </div>
         <div id="teamsContainer" class="teams-grid">
           <p class="loading">Carregando equipas...</p>
+        </div>
+
+        <!-- Propostas do treinador noutras épocas e recusadas (3.3) -->
+        <div id="minhasPropostas" style="display: none;">
+          <h2>As minhas propostas</h2>
+          <div id="minhasPropostasLista" class="teams-grid"></div>
         </div>
       </div>
     </div>
@@ -172,34 +191,37 @@
           <p class="loading">Carregando equipas...</p>
         </div>
 
-        <!-- Formulário criar/editar equipa -->
-        <div id="teamFormContainer" class="event-form-modal" style="display: none;">
+        <!-- Janela "Aprovar proposta" (3.3): escolher o 2.º treinador (A2) -->
+        <div id="approveFormContainer" class="event-form-modal" style="display: none;">
           <div class="modal-content">
-            <button type="button" onclick="closeTeamForm()" class="btn-close" aria-label="Fechar">✕</button>
-            <h2 id="teamFormTitle">Nova Equipa</h2>
-            <p id="teamFormEpoca" class="form-nota"></p>
-
-            <form id="teamForm" onsubmit="saveTeam(event)">
-              <div class="form-group">
-                <label for="teamFormNome">Nome</label>
-                <input type="text" id="teamFormNome" required maxlength="80" placeholder="ex: Juvenis A" autocomplete="off">
-              </div>
-
-              <div class="form-group">
-                <label for="teamFormEscalao">Escalão</label>
-                <select id="teamFormEscalao" required></select>
-              </div>
-
-              <div class="form-group">
-                <label for="teamFormDescricao">Descrição (opcional)</label>
-                <textarea id="teamFormDescricao" rows="3" maxlength="500"></textarea>
-              </div>
-
-              <p id="teamFormErro" class="error" style="display: none;"></p>
-
+            <button type="button" onclick="closeApproveForm()" class="btn-close" aria-label="Fechar">✕</button>
+            <h2 id="approveFormTitle">Aprovar proposta</h2>
+            <p id="approveFormErro" class="error" style="display: none;" aria-live="polite"></p>
+            <form id="approveForm" onsubmit="approveTeam(event)">
+              <div id="approveBody"></div>
               <div class="form-actions">
-                <button type="submit" id="teamFormGuardar" class="btn-primary">Guardar</button>
-                <button type="button" onclick="closeTeamForm()" class="btn-secondary">Cancelar</button>
+                <button type="submit" id="approveFormBtn" class="btn-primary">Aprovar</button>
+                <button type="button" onclick="closeApproveForm()" class="btn-secondary">Cancelar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Janela "Recusar proposta" (3.3): motivo obrigatório, que o treinador vê -->
+        <div id="rejectFormContainer" class="event-form-modal" style="display: none;">
+          <div class="modal-content">
+            <button type="button" onclick="closeRejectForm()" class="btn-close" aria-label="Fechar">✕</button>
+            <h2 id="rejectFormTitle">Recusar proposta</h2>
+            <p id="rejectFormNota" class="form-nota"></p>
+            <form id="rejectForm" onsubmit="rejectTeam(event)">
+              <div class="form-group">
+                <label for="rejectMotivo">Motivo</label>
+                <textarea id="rejectMotivo" rows="3" maxlength="300"></textarea>
+              </div>
+              <p id="rejectFormErro" class="error" style="display: none;" aria-live="polite"></p>
+              <div class="form-actions">
+                <button type="submit" id="rejectFormBtn" class="btn-delete">Recusar</button>
+                <button type="button" onclick="closeRejectForm()" class="btn-secondary">Cancelar</button>
               </div>
             </form>
           </div>
@@ -219,6 +241,46 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Formulário criar/editar equipa (3.1) e propor/editar proposta (3.3).
+       Fica fora dos ecrãs porque serve o ecrã Equipas e o dashboard. -->
+  <div id="teamFormContainer" class="event-form-modal" style="display: none;">
+    <div class="modal-content">
+      <button type="button" onclick="closeTeamForm()" class="btn-close" aria-label="Fechar">✕</button>
+      <h2 id="teamFormTitle">Nova Equipa</h2>
+      <p id="teamFormEpoca" class="form-nota"></p>
+      <p id="teamFormNota" class="form-nota" style="display: none;"></p>
+
+      <form id="teamForm" onsubmit="saveTeam(event)">
+        <div class="form-group" id="teamFormEpocaGrupo" style="display: none;">
+          <label for="teamFormEpocaSelect">Época</label>
+          <select id="teamFormEpocaSelect"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="teamFormNome">Nome</label>
+          <input type="text" id="teamFormNome" required maxlength="80" placeholder="ex: Juvenis A" autocomplete="off">
+        </div>
+
+        <div class="form-group">
+          <label for="teamFormEscalao">Escalão</label>
+          <select id="teamFormEscalao" required></select>
+        </div>
+
+        <div class="form-group">
+          <label for="teamFormDescricao">Descrição (opcional)</label>
+          <textarea id="teamFormDescricao" rows="3" maxlength="500"></textarea>
+        </div>
+
+        <p id="teamFormErro" class="error" style="display: none;"></p>
+
+        <div class="form-actions">
+          <button type="submit" id="teamFormGuardar" class="btn-primary">Guardar</button>
+          <button type="button" onclick="closeTeamForm()" class="btn-secondary">Cancelar</button>
+        </div>
+      </form>
     </div>
   </div>
 

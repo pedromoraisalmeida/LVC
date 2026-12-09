@@ -18,7 +18,7 @@ export async function carregarEquipasEpocaAtual(cliente, userId) {
     await Promise.all([
       cliente
         .from('teams')
-        .select('id, nome, descricao, estado, escalao, escaloes(nome, ordem)')
+        .select('id, nome, descricao, estado, escalao, proposta_por, escaloes(nome, ordem)')
         .eq('epoca_id', epoca.id)
         .neq('estado', 'arquivada'),
       cliente
@@ -39,6 +39,7 @@ export async function carregarEquipasEpocaAtual(cliente, userId) {
       escalao: t.escalao,
       escalaoNome: t.escaloes?.nome ?? t.escalao,
       escalaoOrdem: t.escaloes?.ordem,
+      propostaPor: t.proposta_por,
     }))),
     equipasQueTreino: new Set(ligacoes.map(l => l.team_id)),
   }
@@ -98,14 +99,18 @@ export async function listarEscaloes(cliente) {
 
 /**
  * Todas as equipas de uma época (arquivadas incluídas), com os treinadores
- * (desde a 3.2). A ordenação fica para equipasVisiveis.
+ * (desde a 3.2) e o proponente (desde a 3.3). A ordenação fica para
+ * equipasVisiveis.
  * @returns {Promise<Array<{id, nome, descricao, estado, escalao, escalaoNome,
- *   escalaoOrdem, treinadores: Array<{id, nome}>, nTreinadores}>>}
+ *   escalaoOrdem, treinadores: Array<{id, nome}>, nTreinadores, propostaPor,
+ *   proponenteNome, criadoEm}>>}
  */
 export async function equipasDaEpoca(cliente, epocaId) {
+  // teams tem várias FK para users: indica-se a de proposta_por.
   const { data: equipas, error } = await cliente
     .from('teams')
-    .select('id, nome, descricao, estado, escalao, escaloes(nome, ordem)')
+    .select('id, nome, descricao, estado, escalao, proposta_por, criado_em, escaloes(nome, ordem), ' +
+            'proponente:users!teams_proposta_por_fkey(nome, email)')
     .eq('epoca_id', epocaId)
   if (error) throw error
 
@@ -137,6 +142,9 @@ export async function equipasDaEpoca(cliente, epocaId) {
       escalaoOrdem: t.escaloes?.ordem,
       treinadores,
       nTreinadores: treinadores.length,
+      propostaPor: t.proposta_por,
+      proponenteNome: t.proponente ? nomeConta(t.proponente) : null,
+      criadoEm: t.criado_em,
     }
   })
 }
@@ -237,4 +245,102 @@ export async function retirarTreinador(cliente, teamId, userId) {
     .select('user_id')
   if (error) throw error
   if (data.length === 0) throw new Error('Sem permissão para alterar os treinadores desta equipa.')
+}
+
+// ---------------------------------------------------------------------------
+// Propostas de equipa (tarefa 3.3). O trigger teams_validar faz cumprir as
+// regras: a proposta do treinador fica pendente e ele fica associado; só o
+// coordenador aprova; a recusa é pendente -> arquivada com motivo.
+// ---------------------------------------------------------------------------
+
+/**
+ * Proposta de equipa do treinador (o trigger força 'pendente' e o proponente).
+ * @returns {Promise<{ id, estado }>}
+ */
+export async function proporEquipa(cliente, epocaId, { nome, escalao, descricao }) {
+  const { data, error } = await cliente
+    .from('teams')
+    .insert({ epoca_id: epocaId, nome, escalao, descricao })
+    .select('id, estado')
+    .single()
+  if (error) throw error
+  return data
+}
+
+/**
+ * Propostas do utilizador (pendentes e arquivadas) de épocas que ainda não
+ * acabaram, para a secção "As minhas propostas" (propostasParaMostrar filtra).
+ */
+export async function minhasPropostas(cliente, userId, hoje) {
+  const { data, error } = await cliente
+    .from('teams')
+    .select('id, nome, descricao, estado, escalao, epoca_id, recusada_em, motivo_recusa, ' +
+            'escaloes(nome, ordem), epocas!inner(nome, data_inicio, data_fim)')
+    .eq('proposta_por', userId)
+    .in('estado', ['pendente', 'arquivada'])
+    .gte('epocas.data_fim', hoje)
+  if (error) throw error
+  return data.map(t => ({
+    id: t.id,
+    nome: t.nome,
+    descricao: t.descricao,
+    estado: t.estado,
+    escalao: t.escalao,
+    escalaoNome: t.escaloes?.nome ?? t.escalao,
+    epoca_id: t.epoca_id,
+    epocaNome: t.epocas.nome,
+    epocaInicio: t.epocas.data_inicio,
+    recusada_em: t.recusada_em,
+    motivo_recusa: t.motivo_recusa,
+  }))
+}
+
+/**
+ * Equipas pendentes e aprovadas de épocas que ainda não acabaram, com o número
+ * de treinadores (para o aviso do dashboard do coordenador; o RLS dá-lhe
+ * todas, a um treinador só as suas).
+ */
+export async function equipasPorAtender(cliente, hoje) {
+  const { data, error } = await cliente
+    .from('teams')
+    .select('id, nome, estado, epoca_id, criado_em, epocas!inner(data_inicio, data_fim), team_coaches(user_id)')
+    .in('estado', ['pendente', 'aprovada'])
+    .gte('epocas.data_fim', hoje)
+  if (error) throw error
+  return data.map(t => ({
+    id: t.id,
+    nome: t.nome,
+    estado: t.estado,
+    epoca_id: t.epoca_id,
+    criado_em: t.criado_em,
+    epocaInicio: t.epocas.data_inicio,
+    nTreinadores: t.team_coaches?.length ?? 0,
+  }))
+}
+
+/**
+ * Aprova uma proposta: junta primeiro o 2.º treinador (se houver) à equipa
+ * ainda pendente e depois aprova; com 2 treinadores o trigger põe-na ativa.
+ * Se juntar o treinador falhar, nada muda. Devolve o estado final.
+ */
+export async function aprovarProposta(cliente, teamId, segundoTreinadorId) {
+  if (segundoTreinadorId) {
+    const { error } = await cliente
+      .from('team_coaches')
+      .insert({ team_id: teamId, user_id: segundoTreinadorId })
+    if (error) throw error
+  }
+  return mudarEstadoEquipa(cliente, teamId, 'aprovada')
+}
+
+/** Recusa uma proposta: arquivada, com o motivo (o trigger grava quem e quando). */
+export async function recusarProposta(cliente, teamId, motivo) {
+  const { data, error } = await cliente
+    .from('teams')
+    .update({ estado: 'arquivada', motivo_recusa: motivo })
+    .eq('id', teamId)
+    .eq('estado', 'pendente')
+    .select('estado')
+  if (error) throw error
+  if (data.length === 0) throw new Error('A proposta já não está pendente: recarrega a lista.')
 }
