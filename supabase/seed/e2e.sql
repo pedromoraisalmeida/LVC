@@ -30,6 +30,10 @@
 --   e2e_treinador    -> treinador de "E2E Teste" e de "E2E Época Anterior"
 --   e2e_jogador      -> conta antiga: fica inativa e sem equipa (o papel
 --                       jogador desapareceu na tarefa 2.1)
+-- Desde a tarefa 3.2, o seed cria ele próprio o perfil e2e_treinador2
+-- ("E2E Treinador Dois"): treinador ativo, sem password (não faz login) e sem
+-- equipa. É a 3.ª conta elegível, para os testes de fumo tentarem juntar um
+-- 3.º treinador a uma equipa.
 -- As contas criadas no painel do Auth chegam como treinador inativo (ver o
 -- handle_new_user); voltar a correr este seed depois de as criar.
 -- (o login usa <username>@lvc.local, em minúsculas)
@@ -66,6 +70,11 @@ where id in ('e2e00000-0000-4000-8000-0000000000a1', 'e2e00000-0000-4000-8000-00
 -- ser curinga do LIKE. A linha de public.users sai por cascade.
 delete from auth.users
 where email like 'e2e\_tmp\_%@lvc.local' escape '\';
+
+-- Perfil e2e_treinador2 (3.2), pelo UUID fixo; public.users sai por cascade
+delete from auth.users
+where id = 'e2e00000-0000-4000-8000-000000000c02'
+   or email = 'e2e_treinador2@lvc.local';
 
 -- team_coaches e athlete_teams saem por cascade
 delete from public.teams
@@ -185,6 +194,12 @@ where at.team_id = 'e2e00000-0000-4000-8000-000000000001'
 -- -----------------------------------------------------------------------------
 -- Utilizadores de teste (só se já existirem)
 -- -----------------------------------------------------------------------------
+
+-- e2e_treinador2: criado aqui, sem password. O handle_new_user cria o perfil
+-- (treinador ativo) a partir do raw_app_meta_data.
+insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data, aud, role)
+values ('e2e00000-0000-4000-8000-000000000c02', 'e2e_treinador2@lvc.local',
+        '{"role":"treinador","nome":"E2E Treinador Dois"}', '{}', 'authenticated', 'authenticated');
 
 update public.users u
 set role  = v.role,

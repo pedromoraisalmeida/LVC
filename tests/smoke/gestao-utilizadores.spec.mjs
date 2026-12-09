@@ -111,8 +111,12 @@ test.describe('Gestão de utilizadores', () => {
     await expect(treinador.getByRole('button', { name: 'Desativar' })).toBeVisible()
     // "Papel" é só do super_admin
     await expect(page.getByRole('button', { name: /^Passar a/ })).toHaveCount(0)
-    // Sem ações sobre o super_admin nem sobre a própria conta (só "Equipas")
+    // Sem ações sobre o super_admin nem sobre a própria conta
     await expect(acoes('e2e_admin@lvc.local').getByRole('button')).toHaveCount(0)
+    // Desde a 3.2 as equipas de cada conta mudam-se no ecrã Equipas: aqui a
+    // coluna é só de leitura
+    await expect(page.locator('#usersListContainer').getByRole('button', { name: 'Equipas' })).toHaveCount(0)
+    await expect(linha(page, 'e2e_treinador@lvc.local').locator('td').nth(COL.equipas)).toHaveText(SEED.equipa.nome)
     await expect(acoes('e2e_coordenador@lvc.local').getByRole('button', { name: /Desativar|Repor password/ })).toHaveCount(0)
 
     // O formulário de criar só oferece "treinador" e não pede password

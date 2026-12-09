@@ -1,10 +1,14 @@
 // Ecrã "Equipas" do coordenador (tarefa 3.1): lista por época, criar, editar,
-// arquivar e desarquivar. As regras (estados, nome por época, quem pode) são do
-// RLS e dos triggers e estão em supabase/tests/rls_equipas.sql.
+// arquivar e desarquivar; desde a 3.2, os treinadores de cada equipa e o aviso
+// das equipas ativas com menos de 2 treinadores (também no dashboard). As
+// regras (estados, nome por época, máximo 2 treinadores, quem pode) são do RLS
+// e dos triggers e estão em supabase/tests/rls_equipas.sql.
 //
-// O teste de CRUD escreve no LVC-dev: cria uma equipa "E2E Gestão <hora>" na
-// época atual e apaga-a no fim (e no início, se tiver ficado alguma de uma
-// execução anterior que falhou a meio).
+// Os testes que escrevem no LVC-dev criam equipas "E2E Gestão <hora>" e
+// "E2E Treinadores <hora>" na época atual e apagam-nas no fim (e no início, se
+// tiver ficado alguma de uma execução anterior que falhou a meio). O teste dos
+// treinadores usa as contas e2e_treinador, e2e_coordenador e o perfil
+// e2e_treinador2 criado pelo seed.
 import { expect, test } from '@playwright/test'
 import { SEED, entrar, vigiarConsola } from './helpers.mjs'
 
@@ -19,11 +23,11 @@ const cartao = (page, nome) =>
   page.locator('#equipasListContainer .team-card', { has: page.locator('h3', { hasText: new RegExp(`^${nome}$`) }) })
 
 /** Apaga, com a sessão do coordenador, as equipas de teste que existam. */
-async function apagarEquipasTeste(page) {
-  return page.evaluate(async () => {
-    const { error } = await supabaseClient.from('teams').delete().like('nome', 'E2E Gestão %')
+async function apagarEquipasTeste(page, prefixo = 'E2E Gestão ') {
+  return page.evaluate(async (prefixo) => {
+    const { error } = await supabaseClient.from('teams').delete().like('nome', `${prefixo}%`)
     return error?.message ?? null
-  })
+  }, prefixo)
 }
 
 test.describe('Equipas do coordenador', () => {
@@ -39,13 +43,18 @@ test.describe('Equipas do coordenador', () => {
     const teste = cartao(page, SEED.equipa.nome)
     await expect(teste.locator('.team-badge')).toHaveText('Juvenis')
     await expect(teste.locator('.team-estado')).toHaveText('Ativa')
-    await expect(teste.locator('.equipa-treinadores')).toHaveText('2/2 treinadores')
+    await expect(teste.locator('.equipa-treinadores')).toHaveText(/^Treinadores: .+, .+ \(2\/2\)$/)
+    await expect(teste.locator('.equipa-falta')).toHaveCount(0)
     await expect(teste.getByRole('button', { name: 'Editar' })).toBeVisible()
+    await expect(teste.getByRole('button', { name: 'Treinadores' })).toBeVisible()
     await expect(teste.getByRole('button', { name: 'Arquivar' })).toBeVisible()
 
     const outra = cartao(page, SEED.outraEquipa.nome)
     await expect(outra.locator('.team-estado')).toHaveText('Ativa')
-    await expect(outra.locator('.equipa-treinadores')).toHaveText('0/2 treinadores')
+    await expect(outra.locator('.equipa-treinadores')).toHaveText('Sem treinadores (0/2)')
+    // Ativa sem treinadores (A1): marca no cartão e aviso no topo
+    await expect(outra.locator('.equipa-falta')).toHaveText('⚠️ Faltam 2 treinadores')
+    await expect(page.locator('#equipasAvisoTreinadores')).toContainText(`${SEED.outraEquipa.nome} (0)`)
 
     await expect(cartao(page, SEED.equipaEpocaAnterior.nome)).toHaveCount(0)
 
@@ -106,7 +115,8 @@ test.describe('Equipas do coordenador', () => {
       let c = cartao(page, nome)
       await expect(c.locator('.team-estado')).toHaveText('Aprovada')
       await expect(c.locator('.team-badge')).toHaveText('Minis')
-      await expect(c.locator('.equipa-treinadores')).toHaveText('0/2 treinadores')
+      await expect(c.locator('.equipa-treinadores')).toHaveText('Sem treinadores (0/2)')
+      await expect(c.locator('.equipa-falta')).toHaveCount(0)
       await expect(c.locator('.equipa-descricao')).toHaveText('Criada pelos testes de fumo.')
 
       // Aprovada não aparece nos alertas (só as ativas com menos de 2 treinadores)
@@ -155,6 +165,7 @@ test.describe('Equipas do coordenador', () => {
       c = cartao(page, nomeNovo)
       await expect(c.locator('.team-estado')).toHaveText('Arquivada')
       await expect(c.getByRole('button', { name: 'Editar' })).toHaveCount(0)
+      await expect(c.getByRole('button', { name: 'Treinadores' })).toHaveCount(0)
 
       // Sai do dashboard
       await page.getByRole('button', { name: '← Voltar' }).first().click()
@@ -176,6 +187,149 @@ test.describe('Equipas do coordenador', () => {
       expect(naoEsperados).toEqual([])
     } finally {
       expect(await apagarEquipasTeste(page)).toBeNull()
+    }
+  })
+
+  test('a janela Treinadores de uma equipa com 2/2: sem "Adicionar" e sem scroll horizontal', { tag: '@readonly' }, async ({ page }) => {
+    const erros = vigiarConsola(page)
+    await entrar(page, 'coordenador')
+    await abrirEquipas(page)
+    await cartao(page, SEED.equipa.nome).getByRole('button', { name: 'Treinadores' }).click()
+
+    const janela = page.locator('#coachesFormContainer')
+    await expect(janela).toBeVisible()
+    await expect(page.locator('#coachesFormTitle')).toHaveText(`Treinadores de ${SEED.equipa.nome}`)
+    await expect(page.locator('#coachesInfo')).toContainText('2/2 treinadores')
+    await expect(janela.locator('.treinadores-lista li')).toHaveCount(2)
+    await expect(janela.getByRole('button', { name: 'Retirar' })).toHaveCount(2)
+    await expect(page.locator('#coachesCheia')).toHaveText('A equipa já tem 2 treinadores: retira um para trocar.')
+    await expect(page.locator('#coachesCandidato')).toHaveCount(0)
+
+    const medidas = await page.evaluate(() => ({
+      conteudo: document.documentElement.scrollWidth,
+      janela: window.innerWidth,
+      caixa: document.querySelector('#coachesFormContainer .modal-content').getBoundingClientRect().right,
+    }))
+    expect(medidas.conteudo).toBeLessThanOrEqual(medidas.janela)
+    expect(medidas.caixa).toBeLessThanOrEqual(medidas.janela)
+
+    await janela.getByRole('button', { name: 'Fechar', exact: true }).last().click()
+    await expect(janela).toBeHidden()
+    expect(erros).toEqual([])
+  })
+
+  test('aviso no dashboard: o coordenador vê-o e vai para Equipas; o treinador não', { tag: '@readonly' }, async ({ page }) => {
+    // E2E Outra Equipa está ativa sem treinadores (seed): o aviso aparece sempre
+    const erros = vigiarConsola(page)
+    await entrar(page, 'coordenador')
+    const aviso = page.locator('#dashboardAviso')
+    await expect(aviso).toBeVisible()
+    await expect(page.locator('#dashboardAvisoTexto')).toHaveText(/^⚠️ \d+ equipas? ativas? precisa(m)? de treinador\.$/)
+    await aviso.getByRole('button', { name: 'Ver equipas' }).click()
+    await expect(page.locator('#teamsManagementScreen')).toBeVisible()
+    await expect(page.locator('#equipasAvisoTreinadores')).toContainText(SEED.outraEquipa.nome)
+
+    // Sair e entrar como treinador no mesmo separador: o aviso não fica
+    // (sair só depois de o dashboard acabar de carregar, senão os pedidos em
+    // curso seguem sem sessão e dão 401)
+    await page.getByRole('button', { name: '← Voltar' }).first().click()
+    await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: 'Sair' }).click()
+    await expect(page.locator('#loginScreen')).toBeVisible()
+    await entrar(page, 'treinador', { navegar: false })
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('#dashboardAviso')).toBeHidden()
+    expect(erros).toEqual([])
+  })
+
+  test('atribuir 2 treinadores: ativa; 3.º recusado; tirar 1: continua ativa e aparece o aviso', async ({ page }) => {
+    const erros = vigiarConsola(page)
+    const dialogos = []
+    page.on('dialog', (d) => {
+      dialogos.push(d.message())
+      d.accept()
+    })
+
+    await entrar(page, 'coordenador')
+    expect(await apagarEquipasTeste(page, 'E2E Treinadores ')).toBeNull()
+
+    const nome = `E2E Treinadores ${Date.now()}`
+    try {
+      // Equipa aprovada na época atual, sem treinadores
+      const criada = await page.evaluate(async (nome) => {
+        const { error } = await supabaseClient.from('teams').insert({ nome, escalao: 'minis', estado: 'aprovada' })
+        return error?.message ?? null
+      }, nome)
+      expect(criada).toBeNull()
+
+      await abrirEquipas(page)
+      const c = cartao(page, nome)
+      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
+      await c.getByRole('button', { name: 'Treinadores' }).click()
+      const janela = page.locator('#coachesFormContainer')
+      await expect(janela).toBeVisible()
+      await expect(janela).toContainText('Ainda sem treinadores.')
+
+      // A opção de uma conta pelo username ("Nome (username) · N equipas")
+      const escolher = async (username) => {
+        const valor = await page.locator('#coachesCandidato option', { hasText: `(${username})` }).getAttribute('value')
+        await page.locator('#coachesCandidato').selectOption(valor)
+        await page.locator('#coachesAddBtn').click()
+      }
+
+      // 1.º treinador: continua aprovada
+      await escolher('e2e_treinador')
+      await expect(page.locator('#coachesFormAviso')).toHaveText(/passou a treinar .+\.$/)
+      await expect(page.locator('#coachesFormAviso')).not.toContainText('ativa')
+      await expect(janela.locator('.treinadores-lista li')).toHaveCount(1)
+      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
+      await expect(c.locator('.equipa-treinadores')).toHaveText(/\(1\/2\)$/)
+
+      // 2.º treinador: passa a ativa e deixa de haver "Adicionar"
+      await escolher('e2e_coordenador')
+      await expect(page.locator('#coachesFormAviso')).toContainText('A equipa passou a ativa.')
+      await expect(janela.locator('.treinadores-lista li')).toHaveCount(2)
+      await expect(page.locator('#coachesCheia')).toBeVisible()
+      await expect(page.locator('#coachesCandidato')).toHaveCount(0)
+      await expect(c.locator('.team-estado')).toHaveText('Ativa')
+      await expect(page.locator('#equipasAvisoTreinadores')).not.toContainText(nome)
+
+      // 3.º treinador pelo cliente (sem a interface): o trigger recusa
+      const terceiro = await page.evaluate(async (nome) => {
+        const { data: t } = await supabaseClient.from('teams').select('id').eq('nome', nome).single()
+        const { data: u } = await supabaseClient.from('users').select('id').eq('email', 'e2e_treinador2@lvc.local').single()
+        if (!u) return 'falta o perfil e2e_treinador2 (correr o seed)'
+        const { error } = await supabaseClient.from('team_coaches').insert({ team_id: t.id, user_id: u.id })
+        return error?.message ?? 'aceite'
+      }, nome)
+      expect(terceiro).toContain('2 treinadores')
+
+      // Tirar 1: a confirmação avisa; continua ativa, com a marca e no aviso
+      await janela.locator('.treinadores-lista li').first().getByRole('button', { name: 'Retirar' }).click()
+      await expect(page.locator('#coachesFormAviso')).toHaveText(/deixou de treinar/)
+      expect(dialogos.at(-1)).toContain('A equipa continua ativa, mas fica só com 1 treinador')
+      await expect(janela.locator('.treinadores-lista li')).toHaveCount(1)
+      await expect(c.locator('.team-estado')).toHaveText('Ativa')
+      await expect(c.locator('.equipa-falta')).toHaveText('⚠️ Falta 1 treinador')
+      await expect(page.locator('#equipasAvisoTreinadores')).toContainText(`${nome} (1)`)
+
+      // Repor com o e2e_treinador2: sai do aviso
+      await escolher('e2e_treinador2')
+      await expect(page.locator('#coachesFormAviso')).toHaveText(/passou a treinar/)
+      await expect(c.locator('.equipa-falta')).toHaveCount(0)
+      await expect(page.locator('#equipasAvisoTreinadores')).not.toContainText(nome)
+
+      await janela.getByRole('button', { name: 'Fechar', exact: true }).last().click()
+      await expect(janela).toBeHidden()
+
+      // O 3.º treinador recusado dá um 400 do PostgREST, que o Chromium regista
+      // na consola como erro de rede; é o único esperado.
+      const naoEsperados = erros.filter(e => !/status of 400/.test(e))
+      expect(erros.length - naoEsperados.length).toBe(1)
+      expect(naoEsperados).toEqual([])
+    } finally {
+      expect(await apagarEquipasTeste(page, 'E2E Treinadores ')).toBeNull()
     }
   })
 })

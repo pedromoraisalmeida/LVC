@@ -29,10 +29,11 @@ export function validarEquipa(campos, codigosEscaloes) {
 
 /**
  * Ações do coordenador numa equipa, pelo estado. Uma arquivada só se
- * desarquiva; as outras editam-se e arquivam-se (aprovar propostas é a 3.3).
+ * desarquiva; as outras editam-se, mudam de treinadores (3.2) e arquivam-se
+ * (aprovar propostas é a 3.3).
  */
 export function acoesEquipa(estado) {
-  return estado === 'arquivada' ? ['desarquivar'] : ['editar', 'arquivar']
+  return estado === 'arquivada' ? ['desarquivar'] : ['editar', 'treinadores', 'arquivar']
 }
 
 /**
@@ -55,11 +56,6 @@ export function epocaAceitaEquipas(epoca, hoje) {
 export function hojeLocal(agora = new Date()) {
   const p = (n) => String(n).padStart(2, '0')
   return `${agora.getFullYear()}-${p(agora.getMonth() + 1)}-${p(agora.getDate())}`
-}
-
-/** "0/2 treinadores", "1/2 treinadores", ... */
-export function rotuloTreinadores(n) {
-  return `${n ?? 0}/2 treinadores`
 }
 
 /** Texto da confirmação de arquivar. */

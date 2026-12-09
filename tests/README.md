@@ -17,7 +17,7 @@ sudo npx playwright install-deps chromium
 cp .env.test.example .env.test   # e preencher; nunca com dados de produção
 ```
 
-O LVC-dev tem de ter as migrações e o seed aplicados (`supabase/migrations/`, `supabase/seed/e2e.sql`) e as contas `e2e_admin`, `e2e_coordenador` e `e2e_treinador`. As contas criadas no painel do Auth ficam inativas até se voltar a correr o seed, que lhes dá o papel. Os testes usam os UUID fixos do seed. Se os dados ficarem num estado estranho, voltar a correr o seed repõe-nos.
+O LVC-dev tem de ter as migrações e o seed aplicados (`supabase/migrations/`, `supabase/seed/e2e.sql`) e as contas `e2e_admin`, `e2e_coordenador` e `e2e_treinador`. As contas criadas no painel do Auth ficam inativas até se voltar a correr o seed, que lhes dá o papel. Desde a 3.2 o seed cria também o perfil `e2e_treinador2` (treinador ativo, sem password nem equipa), que os testes dos treinadores usam como 3.ª conta elegível. Os testes usam os UUID fixos do seed. Se os dados ficarem num estado estranho, voltar a correr o seed repõe-nos.
 
 ## Como funcionam
 
