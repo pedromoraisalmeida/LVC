@@ -3,6 +3,7 @@
 | Comando | O que corre | Precisa de |
 |---|---|---|
 | `npm run test:unit` | Vitest: funções puras (`tests/unit/`) | nada |
+| `npm run test:deno` | Deno: Edge Functions (`supabase/functions/*/index_test.ts`), sem rede | `deno` no `PATH` |
 | `npm run test:smoke` | Playwright: testes de fumo (`tests/smoke/`) contra a app local ligada ao **LVC-dev**, em telemóvel (390×844, toque) e desktop | `.env.test`, Chromium |
 | `BASE_URL=<url> npm run test:smoke -- --grep @readonly` | Só os testes que não escrevem, contra um URL publicado (ex.: preview da Vercel) | `.env.test` |
 
@@ -38,12 +39,16 @@ Ficheiros `supabase/tests/rls_<tema>.sql`. Correm-se no SQL Editor do LVC-dev de
 
 | Ficheiro | Migração | O que testa |
 |---|---|---|
-| `rls_utilizadores.sql` | `20261204100000_papeis_epocas_escaloes` (desde a 2.2 o cenário usa `team_coaches`: correr depois da `20261205100000`) | `anon` sem privilégios (tabelas, funções, objetos futuros); `users` (papéis, privilégios por coluna, visibilidade); `handle_new_user`; `epocas`; `escaloes`; dados migrados |
+| `rls_utilizadores.sql` | `20261204100000_papeis_epocas_escaloes` (desde a 2.2 o cenário usa `team_coaches`: correr depois da `20261205100000`) | `anon` sem privilégios (tabelas, funções, objetos futuros); `users` (papéis, privilégios por coluna, visibilidade); `handle_new_user` (incluindo a ordem do Auth, com o `app_metadata` gravado depois do INSERT); `epocas`; `escaloes`; dados migrados |
 | `rls_equipas.sql` | `20261205100000_equipas_epoca` (desde a 2.3 o cenário usa `athlete_teams`: correr depois da `20261206100000`) | `user_teams` apagada; dados migrados; visibilidade de `teams`; proposta do treinador; aprovação só pelo coordenador; ativação com 2 treinadores; máximo de 2 treinadores; equipa ativa que perde um treinador e `teams_alertas`; transições de estado; escalão e nome por época; autoria; `events` e `attendances` por equipa |
 | `rls_atletas.sql` | `20261206100000_atletas_inscricoes` | esquema novo de `athletes` e políticas antigas fora; `anon` sem acesso; colunas protegidas; dados migrados; visibilidade por papel (incluindo a atleta em 2 equipas); contactos do EE só com inscrição em vigor e equipa não arquivada; criar e inscrever (com `RETURNING`); não inscrever atletas de outras equipas; equipa pendente aceite e arquivada recusada; saída, número livre e número repetido; só o coordenador apaga; `CHECK` de datas e posições; edição; `v_historico_atleta` |
 | `privilegios_service_role.sql` | `20261207100000_privilegios_service_role` | `service_role` com privilégios de dados em todas as tabelas, vistas e sequências de `public` e `EXECUTE` nas funções; privilégios por omissão para objetos futuros (tabela, sequência e função criadas no teste); acesso como a Edge Function `admin-users` (`users`, `team_coaches`, vistas); `anon` continua sem nada |
 
 A reversão de cada migração está em `supabase/reversoes/` e as previsões (só leitura, para correr antes de aplicar) em `supabase/diagnostico/`: `previsao_papeis_2_1.sql` (papéis) e `previsao_equipas_2_2.sql` (equipas e ligações de treinador) e `previsao_atletas_2_3.sql` (inscrição de cada atleta e posições que não convertem). A `20261207100000_privilegios_service_role` não tem reversão (revogar voltava a partir a Edge Function no dev). As reversões correm pela ordem inversa: a da 2.3 antes da da 2.2, e esta antes da da 2.1.
+
+## Testes das Edge Functions (Deno)
+
+`npm run test:deno` (ou `deno test --no-lock supabase/functions/`). Na VM claude-dev, o Deno está em `~/.deno/bin`. Os testes trocam o Auth e a BD por falsos: não precisam de rede nem de credenciais. O deploy é feito à mão no painel; ver o `README.md` de cada função (ex.: `supabase/functions/admin-users/README.md`).
 
 ## Testes unitários
 
