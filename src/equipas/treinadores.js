@@ -27,9 +27,12 @@ export function rotuloListaTreinadores(treinadores) {
   return `Treinadores: ${lista.map(t => t.nome).join(', ')} ${n}`
 }
 
-/** Quantos treinadores faltam a uma equipa ativa (0 nos outros estados). */
+/**
+ * Quantos treinadores faltam a uma equipa ativa ou aprovada (desde a 3.3; a
+ * aprovada só passa a ativa com 2). 0 nas pendentes e arquivadas.
+ */
 export function treinadoresEmFalta(estado, nTreinadores) {
-  if (estado !== 'ativa') return 0
+  if (estado !== 'ativa' && estado !== 'aprovada') return 0
   return Math.max(0, MAX_TREINADORES - (nTreinadores ?? 0))
 }
 
@@ -60,12 +63,27 @@ export function textoAvisoEquipas(alertas) {
     : `⚠️ ${alertas.length} equipas ativas sem os 2 treinadores: ${lista}.`
 }
 
-/** Aviso do dashboard do coordenador (null se n = 0). */
-export function textoAvisoDashboard(n) {
-  if (!n) return null
-  return n === 1
-    ? '⚠️ 1 equipa ativa precisa de treinador.'
-    : `⚠️ ${n} equipas ativas precisam de treinador.`
+/**
+ * Aviso do dashboard do coordenador: equipas ativas (teams_alertas) e, desde a
+ * 3.3, aprovadas da época atual com menos de 2 treinadores. null se não houver.
+ */
+export function textoAvisoDashboard(nAtivas, nAprovadas = 0) {
+  const a = nAtivas ?? 0
+  const b = nAprovadas ?? 0
+  if (!a && !b) return null
+  if (!b) {
+    return a === 1
+      ? '⚠️ 1 equipa ativa precisa de treinador.'
+      : `⚠️ ${a} equipas ativas precisam de treinador.`
+  }
+  if (!a) {
+    return b === 1
+      ? '⚠️ 1 equipa aprovada precisa de treinador para ficar ativa.'
+      : `⚠️ ${b} equipas aprovadas precisam de treinador para ficar ativas.`
+  }
+  const ativas = a === 1 ? '1 ativa' : `${a} ativas`
+  const aprovadas = b === 1 ? '1 aprovada' : `${b} aprovadas`
+  return `⚠️ ${a + b} equipas precisam de treinador: ${ativas} e ${aprovadas}.`
 }
 
 /**

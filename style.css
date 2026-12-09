@@ -2001,7 +2001,8 @@ tbody tr:first-child {
   min-height: 40px;
 }
 
-#teamFormContainer textarea {
+#teamFormContainer textarea,
+#rejectFormContainer textarea {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--border-color);
@@ -2011,7 +2012,8 @@ tbody tr:first-child {
   resize: vertical;
 }
 
-#teamFormContainer textarea:focus {
+#teamFormContainer textarea:focus,
+#rejectFormContainer textarea:focus {
   outline: none;
   border-color: var(--primary-blue);
   box-shadow: 0 0 0 3px rgba(44, 90, 160, 0.1);
@@ -2035,6 +2037,13 @@ tbody tr:first-child {
 }
 
 .aviso-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Cada linha do aviso: texto e botão (3.3: treinadores e propostas) */
+.aviso-dashboard .aviso-linha {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2094,4 +2103,79 @@ tbody tr:first-child {
 
 #coachesAddForm .btn-primary {
   width: 100%;
+}
+
+/* PROPOSTAS DE EQUIPA (tarefa 3.3) */
+.equipas-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.equipas-titulo h2 {
+  margin-right: auto;
+}
+
+.equipas-titulo .btn-primary {
+  min-height: 40px;
+}
+
+#minhasPropostas {
+  margin-top: 24px;
+}
+
+.aviso-propostas {
+  margin-bottom: 16px;
+  padding: 12px;
+  background: #e8f0fb;
+  border: 1px solid var(--primary-blue);
+  border-radius: 4px;
+  color: var(--primary-blue);
+  overflow-wrap: anywhere;
+}
+
+.team-card .team-estado.recusada {
+  color: #c62828;
+}
+
+.team-card.proposta-card {
+  cursor: default;
+}
+
+.team-card.proposta-card:hover {
+  transform: none;
+}
+
+.team-card.proposta-card.recusada {
+  border-left-color: #c62828;
+}
+
+.team-card .proposta-recusa,
+.team-card .proposta-nota,
+.team-card .equipa-proposta {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.team-card .proposta-recusa {
+  font-weight: 600;
+  color: #c62828;
+}
+
+.team-card .proposta-nota,
+.team-card .equipa-proposta {
+  color: var(--text-light);
+}
+
+.team-card .btn-editar-proposta {
+  width: 100%;
+  min-height: 40px;
+  margin: 8px 0;
+}
+
+.team-card.equipa-gestao .event-actions .btn-primary {
+  flex: 1;
+  min-height: 40px;
 }

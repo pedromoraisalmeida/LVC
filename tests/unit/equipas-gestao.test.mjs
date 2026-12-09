@@ -40,10 +40,14 @@ describe('validarEquipa', () => {
 })
 
 describe('acoesEquipa', () => {
-  it('editar, treinadores e arquivar nas não arquivadas (pendentes incluídas)', () => {
-    for (const estado of ['pendente', 'aprovada', 'ativa']) {
+  it('editar, treinadores e arquivar nas aprovadas e ativas', () => {
+    for (const estado of ['aprovada', 'ativa']) {
       expect(acoesEquipa(estado)).toEqual(['editar', 'treinadores', 'arquivar'])
     }
+  })
+
+  it('numa proposta pendente: aprovar, recusar (em vez de arquivar), editar e treinadores (3.3)', () => {
+    expect(acoesEquipa('pendente')).toEqual(['aprovar', 'recusar', 'editar', 'treinadores'])
   })
 
   it('só desarquivar numa arquivada', () => {
@@ -60,12 +64,17 @@ describe('equipasVisiveis', () => {
     { id: 5, nome: 'Outra antiga', estado: 'arquivada', escalaoOrdem: 9 },
   ]
 
-  it('sem arquivadas, ordenadas por escalão e nome', () => {
-    expect(equipasVisiveis(equipas, false).map(e => e.id)).toEqual([3, 4, 1])
+  it('sem arquivadas: pendentes primeiro, depois por escalão e nome', () => {
+    expect(equipasVisiveis(equipas, false).map(e => e.id)).toEqual([4, 3, 1])
   })
 
   it('com arquivadas, estas ficam no fim (também ordenadas)', () => {
-    expect(equipasVisiveis(equipas, true).map(e => e.id)).toEqual([3, 4, 1, 2, 5])
+    expect(equipasVisiveis(equipas, true).map(e => e.id)).toEqual([4, 3, 1, 2, 5])
+  })
+
+  it('várias pendentes: ordenadas entre si por escalão e nome', () => {
+    const lista = [...equipas, { id: 6, nome: 'B Minis', estado: 'pendente', escalaoOrdem: 2 }]
+    expect(equipasVisiveis(lista, false).map(e => e.id)).toEqual([6, 4, 3, 1])
   })
 
   it('não altera a lista original', () => {
@@ -126,6 +135,15 @@ describe('mensagemErroEquipa', () => {
   it('RLS', () => {
     expect(mensagemErroEquipa({ code: '42501', message: 'new row violates row-level security policy for table "teams"' }))
       .toBe('Sem permissão para alterar esta equipa.')
+  })
+
+  it('proposta para uma época que já acabou e motivo demasiado longo (3.3)', () => {
+    expect(mensagemErroEquipa({ code: 'P0001', message: 'Só se propõem equipas para a época atual ou para uma época futura.' }))
+      .toBe('Só se propõem equipas para a época atual ou para épocas futuras.')
+    expect(mensagemErroEquipa({
+      code: '23514',
+      message: 'new row for relation "teams" violates check constraint "teams_motivo_recusa_check"',
+    })).toBe('O motivo tem no máximo 300 caracteres.')
   })
 
   it('outros erros: a mensagem da base de dados (ex.: dos triggers)', () => {

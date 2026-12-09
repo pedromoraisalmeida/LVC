@@ -2,7 +2,8 @@
 -- Testes RLS e de triggers da tarefa 2.2 (teams por época, team_coaches,
 -- estados, teams_alertas, events e attendances), mais o teste 18 da tarefa 3.1
 -- (ecrã "Equipas" do coordenador) e o 19 da 3.2 (treinadores de cada equipa),
--- ambos sem migração
+-- ambos sem migração, e os 20 a 23 da 3.3 (recusa de propostas; precisam da
+-- migração 20261209100000_recusa_propostas)
 -- =============================================================================
 -- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
 -- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_equipas.sql), depois de aplicar
@@ -811,6 +812,204 @@ begin
       ('7e570000-0000-4000-8000-0000000002c9', v_d);
     select estado into v_txt from public.teams where id = '7e570000-0000-4000-8000-0000000002c9';
     if v_txt <> 'pendente' then v_falhas := v_falhas || ('pendente com 2 treinadores ficou ' || v_txt); end if;
+    reset role;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  -- Tarefa 3.3 (migração 20261209100000_recusa_propostas): recusar uma
+  -- proposta é arquivá-la com motivo; aprovar escolhendo o 2.º treinador.
+  n := 20; teste := 'recusa pelo coordenador: pendente -> arquivada com motivo aparado, recusada_por e recusada_em; motivo > 300 rejeitado';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_a);
+    insert into public.teams (nome, escalao) values ('RLS Proposta Recusada', 'minis') returning id into v_id;
+    reset role;
+
+    perform pg_temp._como(v_coord);
+    begin
+      update public.teams set estado = 'arquivada', motivo_recusa = repeat('x', 301) where id = v_id;
+      v_falhas := v_falhas || 'aceitou um motivo com 301 caracteres'::text;
+    exception when check_violation then null;
+    end;
+    update public.teams set estado = 'arquivada', motivo_recusa = '  Já há equipa de minis.  ',
+                            recusada_por = v_a, recusada_em = '2000-01-01'
+    where id = v_id;
+    get diagnostics v_num = row_count;
+    if v_num <> 1 then v_falhas := v_falhas || format('recusa: %s linhas', v_num); end if;
+    reset role;
+
+    select format('%s/%s/%s/%s', estado, motivo_recusa, recusada_por = v_coord,
+                  recusada_em > now() - interval '1 minute')
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'arquivada/Já há equipa de minis./t/t' then
+      v_falhas := v_falhas || ('estado/motivo/recusada_por/recusada_em = ' || coalesce(v_txt, 'null'));
+    end if;
+
+    -- o super_admin também recusa; motivo só com espaços fica null
+    perform pg_temp._como(v_b);
+    insert into public.teams (nome, escalao) values ('RLS Proposta B', 'minis') returning id into v_id;
+    reset role;
+    perform pg_temp._como(v_admin);
+    update public.teams set estado = 'arquivada', motivo_recusa = '   ' where id = v_id;
+    reset role;
+    select format('%s/%s/%s', estado, motivo_recusa is null, recusada_por = v_admin)
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'arquivada/t/t' then
+      v_falhas := v_falhas || ('recusa pelo super_admin: ' || coalesce(v_txt, 'null'));
+    end if;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 21; teste := 'recusa: o treinador não escreve as colunas da recusa nem recusa; o proponente lê o motivo; outro treinador não vê a proposta';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_a);
+    -- tenta gravar a recusa ao propor e ao editar
+    insert into public.teams (nome, escalao, motivo_recusa, recusada_por, recusada_em)
+    values ('RLS Proposta', 'minis', 'falso', v_coord, '2000-01-01') returning id into v_id;
+    update public.teams set descricao = 'x', motivo_recusa = 'falso', recusada_por = v_coord,
+                            recusada_em = '2000-01-01'
+    where id = v_id;
+    begin
+      update public.teams set estado = 'arquivada', motivo_recusa = 'auto-recusa' where id = v_id;
+      v_falhas := v_falhas || 'o treinador recusou a própria proposta'::text;
+    exception when raise_exception then
+      if sqlerrm not like 'Só o coordenador%' then v_falhas := v_falhas || ('erro inesperado: ' || sqlerrm); end if;
+    end;
+    reset role;
+    select format('%s/%s/%s/%s', estado, motivo_recusa is null, recusada_por is null, recusada_em is null)
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'pendente/t/t/t' then
+      v_falhas := v_falhas || ('colunas da recusa escritas pelo treinador: ' || coalesce(v_txt, 'null'));
+    end if;
+
+    -- o coordenador recusa
+    perform pg_temp._como(v_coord);
+    update public.teams set estado = 'arquivada', motivo_recusa = 'Falta um treinador.' where id = v_id;
+    reset role;
+
+    -- o proponente lê o motivo e já não edita a proposta (deixou de estar pendente)
+    perform pg_temp._como(v_a);
+    select motivo_recusa into v_txt from public.teams where id = v_id and recusada_em is not null;
+    if v_txt is distinct from 'Falta um treinador.' then
+      v_falhas := v_falhas || ('o proponente leu o motivo: ' || coalesce(v_txt, 'null'));
+    end if;
+    update public.teams set motivo_recusa = null, nome = 'Outra' where id = v_id;
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || 'o proponente editou a proposta recusada'::text; end if;
+    reset role;
+
+    -- outro treinador não vê a proposta
+    perform pg_temp._como(v_b);
+    select count(*) into v_num from public.teams where id = v_id;
+    if v_num <> 0 then v_falhas := v_falhas || 'outro treinador vê a proposta recusada'::text; end if;
+    reset role;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 22; teste := 'recusa: arquivar uma pendente sem motivo (frontend anterior) é recusa sem motivo; desarquivar limpa; arquivar ativa ou aprovada não é recusa; o motivo não muda depois';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    perform pg_temp._como(v_a);
+    insert into public.teams (nome, escalao) values ('RLS Proposta', 'minis') returning id into v_id;
+    reset role;
+
+    perform pg_temp._como(v_coord);
+    -- como o frontend anterior: só o estado
+    update public.teams set estado = 'arquivada' where id = v_id;
+    select format('%s/%s', recusada_em is not null, motivo_recusa is null) into v_txt
+    from public.teams where id = v_id;
+    if v_txt <> 't/t' then v_falhas := v_falhas || ('arquivar pendente sem motivo: ' || v_txt); end if;
+
+    -- o motivo não se acrescenta nem muda depois da recusa
+    update public.teams set motivo_recusa = 'tarde demais' where id = v_id;
+    select motivo_recusa into v_txt from public.teams where id = v_id;
+    if v_txt is not null then v_falhas := v_falhas || ('motivo mudado depois da recusa: ' || v_txt); end if;
+
+    -- desarquivar: aprovada e sem recusa
+    update public.teams set estado = 'aprovada' where id = v_id;
+    select format('%s/%s/%s/%s', estado, recusada_em is null, recusada_por is null, motivo_recusa is null)
+      into v_txt from public.teams where id = v_id;
+    if v_txt <> 'aprovada/t/t/t' then v_falhas := v_falhas || ('desarquivar: ' || v_txt); end if;
+
+    -- arquivar uma ativa (E1) e uma aprovada (E2): não são recusas
+    update public.teams set estado = 'arquivada', motivo_recusa = 'não é recusa' where id in (v_e1, v_e2);
+    select count(*) into v_num from public.teams
+    where id in (v_e1, v_e2) and (recusada_em is not null or recusada_por is not null or motivo_recusa is not null);
+    if v_num <> 0 then v_falhas := v_falhas || format('%s equipas não pendentes arquivadas como recusa', v_num); end if;
+    reset role;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 23; teste := 'fluxo 3.3: treinador propõe para a época atual e futura; coordenador junta o 2.º treinador e aprova -> ativa; sem 2.º fica aprovada';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+    insert into public.epocas (id, nome, data_inicio, data_fim)
+    values ('7e570000-0000-4000-8000-0000000002d2', '2990/91', '2990-09-01', '2991-08-31');
+
+    perform pg_temp._como(v_c);
+    insert into public.teams (nome, escalao) values ('RLS Proposta Atual', 'minis') returning id into v_id;
+    insert into public.teams (nome, escalao, epoca_id)
+    values ('RLS Proposta Futura', 'minis', '7e570000-0000-4000-8000-0000000002d2');
+    reset role;
+
+    -- aprovar escolhendo o 2.º treinador (como a janela "Aprovar proposta")
+    perform pg_temp._como(v_coord);
+    insert into public.team_coaches (team_id, user_id) values (v_id, v_d);
+    update public.teams set estado = 'aprovada' where id = v_id;
+    select format('%s/%s/%s', estado, aprovada_por = v_coord, ativada_em is not null)
+      into v_txt from public.teams where id = v_id;
+    if v_txt is distinct from 'ativa/t/t' then
+      v_falhas := v_falhas || ('aprovar com o 2.º treinador: ' || coalesce(v_txt, 'null'));
+    end if;
+
+    -- "Escolher depois": aprovada só com o proponente
+    update public.teams set estado = 'aprovada' where nome = 'RLS Proposta Futura';
+    select format('%s/%s', estado, (select count(*) from public.team_coaches tc where tc.team_id = t.id))
+      into v_txt from public.teams t where nome = 'RLS Proposta Futura';
+    if v_txt is distinct from 'aprovada/1' then
+      v_falhas := v_falhas || ('aprovar sem o 2.º treinador: ' || coalesce(v_txt, 'null'));
+    end if;
     reset role;
 
     if cardinality(v_falhas) > 0 then
