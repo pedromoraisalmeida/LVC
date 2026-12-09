@@ -5,9 +5,14 @@ import { supabaseClient } from './src/supabase.js'
 import { calculatePeriodDates } from './src/relatorio/periodos.js'
 import { escapeHtml, jsArg } from './src/ui/escape.js'
 import {
-  carregarEquipasEpocaAtual, epocaAtual, guardarEquipasDoTreinador, treinadoresEpocaAtual
+  carregarEquipasEpocaAtual, criarEquipa, editarEquipa, epocaAtual, equipasDaEpoca,
+  guardarEquipasDoTreinador, listarEpocas, listarEscaloes, mudarEstadoEquipa, treinadoresEpocaAtual
 } from './src/equipas/consultas.js'
 import { papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
+import {
+  acoesEquipa, epocaAceitaEquipas, equipasVisiveis, hojeLocal, mensagemErroEquipa, rotuloTreinadores,
+  textoConfirmarArquivar, textoConfirmarDesarquivar, validarEquipa,
+} from './src/equipas/gestao.js'
 import { atletasDoEvento, descricaoInscricao } from './src/atletas/inscricoes.js'
 import {
   PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, outroPapel,
@@ -113,12 +118,15 @@ async function showDashboard() {
   // (o logout não recarrega a página): tira-se já e só volta se for super_admin
   // ou coordenador.
   document.getElementById('managementBtn')?.remove()
+  const botaoEquipas = document.getElementById('teamsMgmtBtn')
+  botaoEquipas.style.display = 'none'
 
   // Carregar equipas
   await loadUserTeams()
 
   // Adicionar botão de gestão se for super_admin ou coordenador
   if (PAPEIS_GESTAO.includes(await meuPapel())) {
+    botaoEquipas.style.display = ''
     const header = document.querySelector('#dashboardScreen .header')
     if (!document.getElementById('managementBtn')) {
       const btn = document.createElement('button')
@@ -927,6 +935,220 @@ async function saveUserTeams(event, userId) {
   }
 }
 
+// ============= EQUIPAS DO COORDENADOR (tarefa 3.1) =============
+// Lista por época, criar, editar, arquivar e desarquivar. Só para coordenador e
+// super_admin; quem faz cumprir as regras são o RLS e os triggers de teams.
+
+const gestaoEquipas = {
+  epocas: [],
+  escaloes: [],
+  equipas: [],
+  editarId: null,
+  pedido: 0, // descarta respostas de uma época que entretanto deixou de estar escolhida
+}
+
+async function showTeamsManagement() {
+  if (!PAPEIS_GESTAO.includes(await meuPapel())) {
+    await showDashboard()
+    return
+  }
+  showScreen('teamsManagementScreen')
+  closeTeamForm()
+  const container = document.getElementById('equipasListContainer')
+  container.innerHTML = '<p class="loading">Carregando equipas...</p>'
+  try {
+    const [epocas, escaloes] = await Promise.all([
+      listarEpocas(supabaseClient),
+      listarEscaloes(supabaseClient),
+    ])
+    gestaoEquipas.epocas = epocas
+    gestaoEquipas.escaloes = escaloes
+
+    const select = document.getElementById('equipasEpoca')
+    select.innerHTML = epocas.map(e =>
+      `<option value="${escapeHtml(e.id)}">${escapeHtml(e.nome)}${e.atual ? ' (atual)' : ''}</option>`
+    ).join('')
+    select.value = (epocas.find(e => e.atual) ?? epocas[0])?.id ?? ''
+
+    document.getElementById('teamFormEscalao').innerHTML =
+      '<option value="">Escolhe o escalão</option>' +
+      escaloes.map(e => `<option value="${escapeHtml(e.codigo)}">${escapeHtml(e.nome)}</option>`).join('')
+  } catch (error) {
+    console.error('❌ Erro ao carregar épocas e escalões:', error.message)
+    container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
+    return
+  }
+  await loadTeamsManagement()
+}
+
+// Carrega as equipas da época escolhida. aviso: mensagem opcional por cima.
+async function loadTeamsManagement(aviso) {
+  const container = document.getElementById('equipasListContainer')
+  const epocaId = document.getElementById('equipasEpoca').value
+  const epoca = gestaoEquipas.epocas.find(e => e.id === epocaId)
+  const pedido = ++gestaoEquipas.pedido
+
+  document.getElementById('novaEquipaBtn').style.display =
+    epocaAceitaEquipas(epoca, hojeLocal()) ? '' : 'none'
+
+  if (!epoca) {
+    gestaoEquipas.equipas = []
+    container.innerHTML = '<p class="loading">Não há épocas definidas</p>'
+    return
+  }
+
+  container.innerHTML = '<p class="loading">Carregando equipas...</p>'
+  try {
+    const equipas = await equipasDaEpoca(supabaseClient, epoca.id)
+    if (pedido !== gestaoEquipas.pedido) return
+    gestaoEquipas.equipas = equipas
+    renderTeamsManagement(aviso)
+  } catch (error) {
+    if (pedido !== gestaoEquipas.pedido) return
+    console.error('❌ Erro ao carregar equipas:', error.message)
+    container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
+  }
+}
+
+function renderTeamsManagement(aviso) {
+  const container = document.getElementById('equipasListContainer')
+  const mostrarArquivadas = document.getElementById('equipasMostrarArquivadas').checked
+  const todas = gestaoEquipas.equipas
+  const lista = equipasVisiveis(todas, mostrarArquivadas)
+  const nArquivadas = todas.filter(e => e.estado === 'arquivada').length
+
+  const botao = (acao, e) => ({
+    editar: `<button class="btn-edit" onclick="editTeam(${jsArg(e.id)})">Editar</button>`,
+    arquivar: `<button class="btn-delete" onclick="archiveTeam(${jsArg(e.id)})">Arquivar</button>`,
+    desarquivar: `<button class="btn-edit" onclick="unarchiveTeam(${jsArg(e.id)})">Desarquivar</button>`,
+  })[acao]
+
+  let html = typeof aviso === 'string' && aviso
+    ? `<p class="success gestao-aviso">${escapeHtml(aviso)}</p>`
+    : ''
+
+  if (lista.length === 0) {
+    html += `<p class="loading">${todas.length === 0
+      ? 'Nenhuma equipa nesta época'
+      : 'Só há equipas arquivadas nesta época'}</p>`
+  } else {
+    html += '<div class="teams-grid">' + lista.map(e => `
+      <div class="team-card equipa-gestao${e.estado === 'arquivada' ? ' arquivada' : ''}" data-team-id="${escapeHtml(e.id)}">
+        <h3>${escapeHtml(e.nome)}</h3>
+        <span class="team-badge">${escapeHtml(e.escalaoNome)}</span>
+        <span class="team-estado ${escapeHtml(e.estado)}">${escapeHtml(rotuloEstado(e.estado))}</span>
+        <div class="team-info">
+          <div class="equipa-treinadores">${escapeHtml(rotuloTreinadores(e.nTreinadores))}</div>
+          ${e.descricao ? `<div class="equipa-descricao">${escapeHtml(e.descricao)}</div>` : ''}
+        </div>
+        <div class="event-actions">${acoesEquipa(e.estado).map(a => botao(a, e)).join('')}</div>
+      </div>
+    `).join('') + '</div>'
+  }
+
+  if (!mostrarArquivadas && nArquivadas > 0) {
+    html += `<p class="form-nota">${nArquivadas === 1
+      ? '1 equipa arquivada escondida.'
+      : `${nArquivadas} equipas arquivadas escondidas.`}</p>`
+  }
+  container.innerHTML = html
+}
+
+function abrirFormEquipa(titulo, equipa) {
+  const epoca = gestaoEquipas.epocas.find(e => e.id === document.getElementById('equipasEpoca').value)
+  document.getElementById('teamFormTitle').textContent = titulo
+  document.getElementById('teamFormEpoca').textContent = epoca ? `Época ${epoca.nome}` : ''
+  document.getElementById('teamFormNome').value = equipa?.nome ?? ''
+  document.getElementById('teamFormEscalao').value = equipa?.escalao ?? ''
+  document.getElementById('teamFormDescricao').value = equipa?.descricao ?? ''
+  const erro = document.getElementById('teamFormErro')
+  erro.textContent = ''
+  erro.style.display = 'none'
+  document.getElementById('teamFormGuardar').disabled = false
+  document.getElementById('teamFormContainer').style.display = 'flex'
+  document.getElementById('teamFormNome').focus()
+}
+
+function showCreateTeamForm() {
+  gestaoEquipas.editarId = null
+  abrirFormEquipa('Nova Equipa', null)
+}
+
+function editTeam(teamId) {
+  const equipa = gestaoEquipas.equipas.find(e => e.id === teamId)
+  if (!equipa) return
+  gestaoEquipas.editarId = teamId
+  abrirFormEquipa('Editar Equipa', equipa)
+}
+
+function closeTeamForm() {
+  document.getElementById('teamFormContainer').style.display = 'none'
+  gestaoEquipas.editarId = null
+}
+
+async function saveTeam(ev) {
+  ev.preventDefault()
+  const erro = document.getElementById('teamFormErro')
+  const guardar = document.getElementById('teamFormGuardar')
+  const mostrarErro = (texto) => {
+    erro.textContent = `❌ ${texto}`
+    erro.style.display = 'block'
+  }
+
+  const v = validarEquipa({
+    nome: document.getElementById('teamFormNome').value,
+    escalao: document.getElementById('teamFormEscalao').value,
+    descricao: document.getElementById('teamFormDescricao').value,
+  }, gestaoEquipas.escaloes.map(e => e.codigo))
+  if (!v.ok) {
+    mostrarErro(v.erro)
+    return
+  }
+
+  guardar.disabled = true
+  erro.style.display = 'none'
+  try {
+    let aviso
+    if (gestaoEquipas.editarId) {
+      await editarEquipa(supabaseClient, gestaoEquipas.editarId, v.valores)
+      aviso = `Equipa ${v.valores.nome} guardada.`
+    } else {
+      const epocaId = document.getElementById('equipasEpoca').value
+      await criarEquipa(supabaseClient, epocaId, v.valores)
+      aviso = `Equipa ${v.valores.nome} criada: fica aprovada e passa a ativa quando tiver 2 treinadores.`
+    }
+    closeTeamForm()
+    await loadTeamsManagement(aviso)
+  } catch (error) {
+    console.warn('Erro ao guardar a equipa:', error.message)
+    mostrarErro(mensagemErroEquipa(error))
+  } finally {
+    guardar.disabled = false
+  }
+}
+
+async function archiveTeam(teamId) {
+  const equipa = gestaoEquipas.equipas.find(e => e.id === teamId)
+  if (!equipa || !confirm(textoConfirmarArquivar(equipa.nome))) return
+  try {
+    await mudarEstadoEquipa(supabaseClient, teamId, 'arquivada')
+    await loadTeamsManagement(`Equipa ${equipa.nome} arquivada.`)
+  } catch (error) {
+    alert(`❌ ${mensagemErroEquipa(error)}`)
+  }
+}
+
+async function unarchiveTeam(teamId) {
+  const equipa = gestaoEquipas.equipas.find(e => e.id === teamId)
+  if (!equipa || !confirm(textoConfirmarDesarquivar(equipa.nome))) return
+  try {
+    const estado = await mudarEstadoEquipa(supabaseClient, teamId, 'aprovada')
+    await loadTeamsManagement(`Equipa ${equipa.nome} desarquivada (${rotuloEstado(estado)}).`)
+  } catch (error) {
+    alert(`❌ ${mensagemErroEquipa(error)}`)
+  }
+}
+
 // ============= GERENCIAR EVENTOS =============
 
 let editingEventId = null
@@ -942,6 +1164,7 @@ function showScreen(screenId) {
       'eventDetailsScreen',
       'attendanceScreen',
       'managementScreen',
+      'teamsManagementScreen',
       'eventsManagementScreen',
       'attendanceReportScreen'
     ]
@@ -1446,25 +1669,34 @@ window.exportToExcel = function() {
 // tests/smoke/build.spec.mjs falha se faltar alguma).
 Object.assign(window, {
   alterarPapel,
+  archiveTeam,
+  closeTeamForm,
   copiarPassword,
   createUser,
   deleteEvent,
   desativarUtilizador,
   editEvent,
+  editTeam,
   editUserTeams,
   goToCalendar,
   goToDashboard,
   loadAttendanceReport,
+  loadTeamsManagement,
   loadUsersList,
   reativarUtilizador,
+  renderTeamsManagement,
   reporPassword,
   saveEvent,
+  saveTeam,
   saveUserTeams,
   showAttendance,
   showAttendanceReport,
   showCalendar,
+  showCreateTeamForm,
   showCreateUserForm,
   showEventManagement,
+  showTeamsManagement,
+  unarchiveTeam,
   updateAttendance,
 })
 
