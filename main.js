@@ -1,4 +1,3 @@
-console.log("✅ Lousã Volei App iniciada");
 
 // Este ficheiro é um módulo ES (tarefa 1.4). As funções chamadas pelos handlers
 // inline (onclick, onsubmit, ...) são expostas em window no fim do ficheiro.
@@ -10,9 +9,12 @@ import {
 } from './src/equipas/consultas.js'
 import { papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
 import { atletasDoEvento, descricaoInscricao } from './src/atletas/inscricoes.js'
+import {
+  PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, outroPapel,
+  papeisGeriveis,
+} from './src/utilizadores/contas.js'
 
 // Estado da app
-let isSignUp = false
 let currentUser = null
 let userTeams = []
 let selectedTeam = null
@@ -36,27 +38,8 @@ async function initApp() {
   }
 }
 
-// Alternar entre Login e Signup
-window.toggleAuthMode = function(e) {
-  e.preventDefault()
-  isSignUp = !isSignUp
-
-  const authBtn = document.getElementById('authBtn')
-  const toggleText = document.getElementById('toggleText')
-  const usernameInput = document.getElementById('username')
-
-  if (isSignUp) {
-    authBtn.textContent = 'Criar Conta'
-    usernameInput.placeholder = 'escolhe um username'
-    toggleText.innerHTML = 'Já tens conta? <a href="#" onclick="toggleAuthMode(event)">Entrar</a>'
-  } else {
-    authBtn.textContent = 'Entrar'
-    usernameInput.placeholder = 'seu username'
-    toggleText.innerHTML = 'Não tens conta? <a href="#" onclick="toggleAuthMode(event)">Criar nova</a>'
-  }
-}
-
-// Gerir autenticação (login ou signup)
+// Login. Não há registo público: as contas são criadas na Gestão, pela Edge
+// Function admin-users (tarefa 2.5).
 window.handleAuth = async function(e) {
   e.preventDefault()
 
@@ -71,48 +54,24 @@ window.handleAuth = async function(e) {
   authBtn.disabled = true
 
   try {
-    if (isSignUp) {
-      // Signup - converter username para email válido
-      const email = `${username}@LVC.local`
+    // O username vira email do Auth, sempre em minúsculas
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email: emailDeUsername(username),
+      password
+    })
 
-      const { data, error } = await supabaseClient.auth.signUp({
-        email,
-        password
-      })
+    if (error) throw error
 
-      if (error) throw error
+    currentUser = data.user
+    successDiv.textContent = '✅ Login realizado com sucesso!'
+    successDiv.style.display = 'block'
 
-      successDiv.textContent = '✅ Conta criada! Agora faz login.'
-      successDiv.style.display = 'block'
-      isSignUp = false
-      document.getElementById('authForm').reset()
-
-      setTimeout(() => {
-        toggleAuthMode({ preventDefault: () => {} })
-      }, 2000)
-    } else {
-      // Login - converter username para email válido
-      const email = `${username}@LVC.local`
-
-      const { data, error } = await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      })
-
-      if (error) throw error
-
-      currentUser = data.user
-      successDiv.textContent = '✅ Login realizado com sucesso!'
-      successDiv.style.display = 'block'
-
-      setTimeout(() => {
-        showDashboard()
-      }, 1000)
-    }
+    setTimeout(() => {
+      showDashboard()
+    }, 1000)
   } catch (error) {
-    errorDiv.textContent = `❌ Erro: ${error.message}`
+    errorDiv.textContent = `❌ ${mensagemErroLogin(error)}`
     errorDiv.style.display = 'block'
-    console.error("Auth error:", error)
   } finally {
     authBtn.disabled = false
   }
@@ -136,11 +95,8 @@ window.handleLogout = async function() {
 // Mostrar tela de login
 function showLoginScreen() {
   showScreen('loginScreen')
-  isSignUp = false
   const authForm = document.getElementById('authForm')
   if (authForm) authForm.reset()
-  const authBtn = document.getElementById('authBtn')
-  if (authBtn) authBtn.textContent = 'Entrar'
 }
 
 // ============= NAVEGAÇÃO =============
@@ -154,14 +110,15 @@ async function showDashboard() {
   }
 
   // O botão de gestão pode ter ficado de uma sessão anterior no mesmo separador
-  // (o logout não recarrega a página): tira-se já e só volta se for super_admin.
+  // (o logout não recarrega a página): tira-se já e só volta se for super_admin
+  // ou coordenador.
   document.getElementById('managementBtn')?.remove()
 
   // Carregar equipas
   await loadUserTeams()
 
-  // Adicionar botão de gestão se for super_admin
-  if (await isSuperAdmin()) {
+  // Adicionar botão de gestão se for super_admin ou coordenador
+  if (PAPEIS_GESTAO.includes(await meuPapel())) {
     const header = document.querySelector('#dashboardScreen .header')
     if (!document.getElementById('managementBtn')) {
       const btn = document.createElement('button')
@@ -436,104 +393,6 @@ async function loadEventDetails(eventId) {
   }
 }
 
-// Função global para testar Supabase
-window.testConnection = function() {
-  if (supabaseUrl && supabaseKey) {
-    alert("✅ Supabase configurado com sucesso!")
-  } else {
-    alert("❌ Variáveis Supabase não encontradas.")
-  }
-}
-
-// ============= GRUPO 1: TEAMS API (TESTES) =============
-
-// Testar as equipas da época atual (as mesmas consultas do dashboard)
-window.testGetMyTeams = async function() {
-  try {
-    const { data: { user }, error: authError } = await supabaseClient.auth.getUser()
-
-    if (authError || !user) {
-      alert("❌ Utilizador não autenticado. Faz login primeiro.")
-      return
-    }
-
-    const { epoca, equipas, equipasQueTreino } = await carregarEquipasEpocaAtual(supabaseClient, user.id)
-    console.log("✅ Época atual:", epoca)
-    console.log("✅ Equipas visíveis:", equipas)
-    console.log("✅ Equipas que treino:", [...equipasQueTreino])
-    alert(`✅ Encontradas ${equipas.length} equipa(s) na época ${epoca?.nome ?? '(nenhuma)'}!`)
-  } catch (error) {
-    console.error("❌ Erro:", error.message)
-    alert(`❌ Erro: ${error.message}`)
-  }
-}
-
-// Testar getTeamInfo (simplificado - sem .single())
-window.testGetTeamInfo = async function() {
-  const teamId = prompt("Introduz o UUID da equipa (ou leave empty para usar UUID exemplo):")
-  const id = teamId || '2287a93d-ccd0-4af6-85ea-89bd0e20f658'
-
-  try {
-    // Query 1: Get team info
-    const { data: teamData, error: teamError } = await supabaseClient
-      .from('teams')
-      .select('id, nome, escalao, descricao, estado, epoca_id, criado_em')
-      .eq('id', id)
-
-    if (teamError) throw teamError
-    if (!teamData || teamData.length === 0) throw new Error('Equipa não encontrada')
-
-    const team = teamData[0]
-
-    // Query 2: treinadores da equipa
-    const { data: membersData, error: membersError } = await supabaseClient
-      .from('team_coaches')
-      .select(`
-        user_id,
-        users (
-          id,
-          email,
-          username,
-          nome
-        )
-      `)
-      .eq('team_id', id)
-
-    if (membersError) throw membersError
-
-    console.log("✅ Info da equipa:", team)
-    console.log("✅ Treinadores:", membersData)
-    alert(`✅ Equipa "${team.nome}" (${team.escalao}, ${team.estado}) - ${membersData.length} treinador(es)`)
-  } catch (error) {
-    console.error("❌ Erro:", error.message)
-    alert(`❌ Erro: ${error.message}`)
-  }
-}
-
-// ============= EVENTOS API (TESTES) =============
-
-// Função global para testar Events API
-window.testEventsAPI = async function() {
-  const teamUUID = prompt("Introduz o UUID da equipa (ou leave empty para usar UUID exemplo):")
-  const id = teamUUID || '2287a93d-ccd0-4af6-85ea-89bd0e20f658'
-
-  try {
-    const { data, error } = await supabaseClient
-      .from('events')
-      .select('id, tipo, data, hora, local, oponente, descricao')
-      .eq('team_id', id)
-      .order('data', { ascending: true })
-
-    if (error) throw error
-
-    console.log("✅ Events carregados:", data)
-    alert(`✅ API funcionando! ${data.length} evento(s) encontrado(s).`)
-  } catch (error) {
-    console.error("❌ Erro:", error.message)
-    alert(`❌ Erro: ${error.message}`)
-  }
-}
-
 // Carregar presenças de um evento
 async function loadAttendance(eventId) {
   try {
@@ -703,24 +562,38 @@ async function updateAttendance(eventId, athleteId, status, justificationId) {
   }
 }
 
-// ============= GESTÃO DE UTILIZADORES (Super Admin) =============
+// ============= GESTÃO DE UTILIZADORES (super_admin e coordenador) =============
+// As contas são geridas pela Edge Function admin-users (tarefa 2.5). A interface
+// só mostra as ações que a função aceita para cada conta (src/utilizadores/contas.js);
+// quem decide é a função.
 
-// users.role do utilizador atual (o RLS deixa qualquer autenticado ler users).
-async function isSuperAdmin() {
-  if (!currentUser) return false
+const ROTULO_PAPEL = {
+  super_admin: '👑 Super Admin',
+  coordenador: '📊 Coordenador',
+  treinador: '🏋️ Treinador',
+}
+
+// users.role do utilizador atual; null se a conta estiver inativa ou sem perfil.
+async function meuPapel() {
+  if (!currentUser) return null
   const { data } = await supabaseClient
     .from('users')
-    .select('role')
+    .select('role, ativo')
     .eq('id', currentUser.id)
-    .single()
-  return data?.role === 'super_admin'
+    .maybeSingle()
+  return data?.ativo ? data.role : null
+}
+
+// Username a partir do email do Auth (<username>@lvc.local)
+function usernameDe(email) {
+  return String(email || '').replace(/@lvc\.local$/i, '')
 }
 
 // Mostrar screen de gestão
 async function showManagement() {
-  // Só para super_admin. É uma proteção da interface: quem impede as alterações
-  // é o RLS (docs/esquema-atual.md).
-  if (!(await isSuperAdmin())) {
+  // Só para super_admin e coordenador. É uma proteção da interface: quem impede
+  // as alterações é a Edge Function (contas) e o RLS (equipas).
+  if (!PAPEIS_GESTAO.includes(await meuPapel())) {
     await showDashboard()
     return
   }
@@ -728,15 +601,17 @@ async function showManagement() {
   await loadUsersList()
 }
 
-// Carregar lista de utilizadores
-async function loadUsersList() {
+// Carregar lista de utilizadores. aviso: mensagem opcional a mostrar por cima.
+async function loadUsersList(aviso) {
   try {
     const container = document.getElementById('usersListContainer')
     container.innerHTML = '<p class="loading">Carregando utilizadores...</p>'
 
+    const eu = { id: currentUser?.id, role: await meuPapel() }
+
     const { data: users, error: usersError } = await supabaseClient
       .from('users')
-      .select('id, email, role, nome')
+      .select('id, email, role, nome, ativo')
       .order('email', { ascending: true })
 
     if (usersError) throw usersError
@@ -758,37 +633,58 @@ async function loadUsersList() {
       userTeamsMap[ut.user_id].push(ut.nome)
     })
 
+    const botoes = (user) => {
+      const a = acoesPermitidas(eu, user)
+      const username = usernameDe(user.email)
+      const lista = []
+      // Equipas: versão mínima da 2.2 (team_coaches; o RLS decide). Só contas
+      // ativas de treinador ou coordenador podem treinar.
+      if (user.ativo && (user.role === 'treinador' || user.role === 'coordenador')) {
+        lista.push(`<button class="btn-edit" onclick="editUserTeams(${jsArg(user.id)}, ${jsArg(user.email)})">Equipas</button>`)
+      }
+      if (a.papel) {
+        const novo = outroPapel(user.role)
+        lista.push(`<button class="btn-edit" onclick="alterarPapel(${jsArg(user.id)}, ${jsArg(username)}, ${jsArg(novo)})">Passar a ${novo}</button>`)
+      }
+      if (a.repor) {
+        lista.push(`<button class="btn-edit" onclick="reporPassword(${jsArg(user.id)}, ${jsArg(username)})">Repor password</button>`)
+      }
+      if (a.desativar) {
+        lista.push(`<button class="btn-delete" onclick="desativarUtilizador(${jsArg(user.id)}, ${jsArg(username)})">Desativar</button>`)
+      }
+      if (a.reativar) {
+        lista.push(`<button class="btn-edit" onclick="reativarUtilizador(${jsArg(user.id)}, ${jsArg(username)})">Reativar</button>`)
+      }
+      return lista.join('') || '-'
+    }
+
     const html = `
+      ${aviso ? `<p class="success gestao-aviso">${escapeHtml(aviso)}</p>` : ''}
       <table>
         <thead>
           <tr>
             <th>Username</th>
             <th>Nome</th>
             <th>Papel</th>
+            <th>Estado</th>
             <th>Equipas</th>
             <th>Ações</th>
           </tr>
         </thead>
         <tbody>
           ${users.map(user => `
-            <tr>
-              <td><strong>${escapeHtml(user.email)}</strong></td>
-              <td>${escapeHtml(user.nome || '-')}</td>
-              <td>
-                <span class="role-badge ${escapeHtml(user.role)}">
-                  ${user.role === 'super_admin' ? '👑 Super Admin' :
-                    user.role === 'coordenador' ? '📊 Coordenador' :
-                    user.role === 'treinador' ? '🏋️ Treinador' :
-                    user.role === 'jogador' ? '⚽ Jogador' : escapeHtml(user.role)}
-                </span>
+            <tr class="${user.ativo ? '' : 'conta-inativa'}" data-user-id="${escapeHtml(user.id)}">
+              <td data-label="Username"><strong>${escapeHtml(user.email)}</strong></td>
+              <td data-label="Nome">${escapeHtml(user.nome || '-')}</td>
+              <td data-label="Papel">
+                <span class="role-badge ${escapeHtml(user.role)}">${ROTULO_PAPEL[user.role] || escapeHtml(user.role)}</span>
               </td>
-              <td>${escapeHtml((userTeamsMap[user.id] || []).join(', ') || '-')}</td>
-              <td>
-                <div class="user-actions">
-                  <button class="btn-edit" onclick="editUserTeams(${jsArg(user.id)}, ${jsArg(user.email)})">Equipas</button>
-                  <button class="btn-edit" onclick="editUser(${jsArg(user.id)})">Papel</button>
-                  <button class="btn-delete" onclick="deleteUser(${jsArg(user.id)})">Remover</button>
-                </div>
+              <td data-label="Estado">
+                <span class="estado-conta ${user.ativo ? 'ativa' : 'inativa'}">${user.ativo ? 'Ativo' : 'Inativo'}</span>
+              </td>
+              <td data-label="Equipas">${escapeHtml((userTeamsMap[user.id] || []).join(', ') || '-')}</td>
+              <td data-label="Ações">
+                <div class="user-actions">${botoes(user)}</div>
               </td>
             </tr>
           `).join('')}
@@ -803,40 +699,38 @@ async function loadUsersList() {
   }
 }
 
-// Mostrar form de criar novo utilizador
-function showCreateUserForm() {
+// Mostrar form de criar novo utilizador. Sem password: a função gera uma.
+async function showCreateUserForm() {
   const container = document.getElementById('usersListContainer')
+  const papeis = papeisGeriveis(await meuPapel())
 
   const html = `
     <div class="create-user-form">
       <h2>Criar Novo Utilizador</h2>
       <form onsubmit="createUser(event)">
         <div class="form-group">
-          <label>Username</label>
-          <input type="text" id="newUsername" required placeholder="username">
+          <label for="newUsername">Username</label>
+          <input type="text" id="newUsername" required minlength="3" maxlength="30"
+            pattern="[A-Za-z0-9._\\-]+" autocapitalize="none" autocomplete="off" spellcheck="false"
+            placeholder="ex.: joao.silva">
+          <small>3 a 30 caracteres: letras, números, ponto, hífen e _. Fica em minúsculas.</small>
         </div>
 
         <div class="form-group">
-          <label>Nome</label>
-          <input type="text" id="newName" placeholder="Nome completo">
+          <label for="newName">Nome</label>
+          <input type="text" id="newName" required placeholder="Nome completo">
         </div>
 
         <div class="form-group">
-          <label>Password</label>
-          <input type="password" id="newPassword" required placeholder="••••••••">
-        </div>
-
-        <div class="form-group">
-          <label>Papel</label>
+          <label for="newRole">Papel</label>
           <select id="newRole" required>
-            <option value="">Seleciona um papel</option>
-            <option value="jogador">⚽ Jogador</option>
-            <option value="treinador">🏋️ Treinador</option>
-            <option value="coordenador">📊 Coordenador</option>
+            ${papeis.map(p => `<option value="${p}">${ROTULO_PAPEL[p]}</option>`).join('')}
           </select>
         </div>
 
-        <button type="submit" class="btn-primary" style="width: 100%;">Criar Utilizador</button>
+        <p class="form-nota">A password é gerada automaticamente e aparece uma única vez a seguir.</p>
+
+        <button type="submit" id="createUserBtn" class="btn-primary" style="width: 100%;">Criar Utilizador</button>
         <button type="button" class="btn-primary" style="width: 100%; background: var(--text-light); margin-top: 10px;" onclick="loadUsersList()">Cancelar</button>
       </form>
     </div>
@@ -845,89 +739,105 @@ function showCreateUserForm() {
   container.innerHTML = html
 }
 
-// Criar novo utilizador
+// Mostra uma password gerada pela função. É a única vez que aparece.
+function mostrarPassword(titulo, username, password) {
+  const container = document.getElementById('usersListContainer')
+  container.innerHTML = `
+    <div class="create-user-form password-unica">
+      <h2>${escapeHtml(titulo)}</h2>
+      <p>Username: <strong id="usernameGerado">${escapeHtml(username)}</strong></p>
+      <div class="form-group">
+        <label for="passwordGerada">Password</label>
+        <input type="text" id="passwordGerada" readonly value="${escapeHtml(password)}">
+      </div>
+      <p class="form-nota">⚠️ Esta password só aparece agora. Copia-a e entrega-a à pessoa; depois deixa de estar disponível.</p>
+      <button type="button" class="btn-primary" style="width: 100%;" onclick="copiarPassword()">📋 Copiar password</button>
+      <p id="passwordCopiada" class="form-nota" aria-live="polite"></p>
+      <button type="button" class="btn-primary" style="width: 100%; background: var(--text-light); margin-top: 10px;" onclick="loadUsersList()">Voltar à lista</button>
+    </div>
+  `
+}
+
+// Copia a password mostrada. Sem acesso à área de transferência, seleciona-a.
+async function copiarPassword() {
+  const input = document.getElementById('passwordGerada')
+  const estado = document.getElementById('passwordCopiada')
+  if (!input) return
+  try {
+    await navigator.clipboard.writeText(input.value)
+    estado.textContent = '✅ Copiada.'
+  } catch {
+    input.focus()
+    input.select()
+    estado.textContent = 'Não foi possível copiar: a password está selecionada, copia-a à mão.'
+  }
+}
+
+// Criar novo utilizador (Edge Function admin-users, ação criar)
 async function createUser(event) {
   event.preventDefault()
 
-  const username = document.getElementById('newUsername').value
-  const password = document.getElementById('newPassword').value
-  const nome = document.getElementById('newName').value
-  const role = document.getElementById('newRole').value
+  const username = document.getElementById('newUsername').value.trim().toLowerCase()
+  const nome = document.getElementById('newName').value.trim()
+  const papel = document.getElementById('newRole').value
+  const botao = document.getElementById('createUserBtn')
 
-  if (!username || !password || !role) {
+  if (!username || !nome || !papel) {
     alert('Preenche todos os campos obrigatórios')
     return
   }
 
+  botao.disabled = true
   try {
-    const email = `${username}@LVC.local`
-
-    // Criar em auth.users
-    const { data: authData, error: authError } = await supabaseClient.auth.admin.createUser({
-      email,
-      password,
-      email_confirmed: true
-    })
-
-    if (authError) throw authError
-
-    // Criar em users
-    const { error: userError } = await supabaseClient
-      .from('users')
-      .insert([{
-        id: authData.user.id,
-        email,
-        role,
-        nome: nome || username
-      }])
-
-    if (userError) throw userError
-
-    alert('✅ Utilizador criado com sucesso!')
-    await loadUsersList()
+    const r = await chamarAdminUsers(supabaseClient, { acao: 'criar', username, nome, papel })
+    mostrarPassword('✅ Utilizador criado', r.username || username, r.password)
   } catch (error) {
-    console.error('❌ Erro:', error.message)
+    alert(`Erro: ${error.message}`)
+    botao.disabled = false
+  }
+}
+
+// Repor a password (gera uma nova e mostra-a uma vez)
+async function reporPassword(userId, username) {
+  if (!confirm(`Repor a password de ${username}? A password atual deixa de funcionar.`)) return
+  try {
+    const r = await chamarAdminUsers(supabaseClient, { acao: 'repor_password', user_id: userId })
+    mostrarPassword('🔑 Password reposta', username, r.password)
+  } catch (error) {
     alert(`Erro: ${error.message}`)
   }
 }
 
-// Editar utilizador (por enquanto apenas role)
-async function editUser(userId) {
-  const newRole = prompt('Novo papel (jogador/treinador/coordenador/super_admin):')
-  if (!newRole) return
-
+// Desativar uma conta: deixa de entrar e sai das equipas não arquivadas
+async function desativarUtilizador(userId, username) {
+  if (!confirm(`Desativar ${username}? A conta deixa de conseguir entrar e sai das equipas que treina.`)) return
   try {
-    const { error } = await supabaseClient
-      .from('users')
-      .update({ role: newRole })
-      .eq('id', userId)
-
-    if (error) throw error
-
-    alert('✅ Utilizador atualizado!')
-    await loadUsersList()
+    const r = await chamarAdminUsers(supabaseClient, { acao: 'desativar', user_id: userId })
+    const n = r.equipas_removidas ?? 0
+    await loadUsersList(`${username} desativado.${n ? ` Saiu de ${n} equipa(s).` : ''}`)
   } catch (error) {
-    console.error('❌ Erro:', error.message)
     alert(`Erro: ${error.message}`)
   }
 }
 
-// Remover utilizador
-async function deleteUser(userId) {
-  if (!confirm('Tens a certeza que queres remover este utilizador?')) return
-
+// Reativar uma conta (não volta a pôr a conta nas equipas)
+async function reativarUtilizador(userId, username) {
+  if (!confirm(`Reativar ${username}? A conta volta a conseguir entrar, mas não volta às equipas.`)) return
   try {
-    const { error } = await supabaseClient
-      .from('users')
-      .delete()
-      .eq('id', userId)
-
-    if (error) throw error
-
-    alert('✅ Utilizador removido!')
-    await loadUsersList()
+    await chamarAdminUsers(supabaseClient, { acao: 'reativar', user_id: userId })
+    await loadUsersList(`${username} reativado.`)
   } catch (error) {
-    console.error('❌ Erro:', error.message)
+    alert(`Erro: ${error.message}`)
+  }
+}
+
+// Mudar o papel entre treinador e coordenador (só super_admin)
+async function alterarPapel(userId, username, papel) {
+  if (!confirm(`Passar ${username} a ${papel}?`)) return
+  try {
+    await chamarAdminUsers(supabaseClient, { acao: 'alterar_papel', user_id: userId, papel })
+    await loadUsersList(`${username} passou a ${papel}.`)
+  } catch (error) {
     alert(`Erro: ${error.message}`)
   }
 }
@@ -1206,7 +1116,6 @@ async function saveEvent(event) {
       team_id: selectedTeam
     }
 
-    console.log('Guardando evento:', eventData)
 
     let result
 
@@ -1218,7 +1127,6 @@ async function saveEvent(event) {
         .eq('id', editingEventId)
 
       if (error) throw error
-      console.log('Evento atualizado com sucesso')
     } else {
       // Criar novo evento
       const { error } = await supabaseClient
@@ -1226,7 +1134,6 @@ async function saveEvent(event) {
         .insert([eventData])
 
       if (error) throw error
-      console.log('Evento criado com sucesso')
     }
 
     closeEventForm()
@@ -1245,7 +1152,6 @@ async function deleteEvent(eventId) {
   }
 
   try {
-    console.log('Apagando evento:', eventId)
 
     const { error } = await supabaseClient
       .from('events')
@@ -1254,7 +1160,6 @@ async function deleteEvent(eventId) {
 
     if (error) throw error
 
-    console.log('Evento apagado com sucesso')
     await loadEventsList()
     alert('✅ Evento apagado!')
   } catch (error) {
@@ -1320,14 +1225,12 @@ async function loadAttendanceReport() {
       return
     }
 
-    console.log(`Carregando assiduidade para equipa ${teamId}, período: ${period}`)
 
     reportData.teamId = teamId
     reportData.period = period
 
     // Calcular datas do período
     const dates = calculatePeriodDates(period)
-    console.log('Período:', dates)
 
     // Buscar dados de assiduidade
     const { data, error } = await supabaseClient
@@ -1348,7 +1251,6 @@ async function loadAttendanceReport() {
 
     if (error) throw error
 
-    console.log('Dados de assiduidade:', data)
     reportData.attendances = data || []
 
     // Calcular estatísticas e renderizar
@@ -1379,7 +1281,6 @@ function calculateStats() {
     const total = reportData.attendances.length
     const average = total > 0 ? Math.round((present / total) * 100) : 0
 
-    console.log(`Stats: ${present}/${total} atletas presentes, ${absent} faltas, ${justified} justificadas`)
 
     document.getElementById('kpiAverage').textContent = average
     document.getElementById('kpiPresent').textContent = present
@@ -1425,7 +1326,6 @@ function renderChart() {
       }))
       .sort((a, b) => b.percentage - a.percentage)
 
-    console.log('Athletes chart data:', sorted)
 
     // Renderizar barras
     let html = '<div class="chart-bars-wrapper">'
@@ -1545,16 +1445,19 @@ window.exportToExcel = function() {
 // nova a partir de um handler inline, acrescenta-a aqui (o teste
 // tests/smoke/build.spec.mjs falha se faltar alguma).
 Object.assign(window, {
+  alterarPapel,
+  copiarPassword,
   createUser,
   deleteEvent,
-  deleteUser,
+  desativarUtilizador,
   editEvent,
-  editUser,
   editUserTeams,
   goToCalendar,
   goToDashboard,
   loadAttendanceReport,
   loadUsersList,
+  reativarUtilizador,
+  reporPassword,
   saveEvent,
   saveUserTeams,
   showAttendance,
