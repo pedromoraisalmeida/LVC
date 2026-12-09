@@ -765,10 +765,16 @@ begin
     delete from public.team_coaches where team_id = v_e2 and user_id = v_c;
     get diagnostics v_num = row_count;
     if v_num <> 0 then v_falhas := v_falhas || 'treinador retirou o colega'::text; end if;
+    -- A equipa-alvo tem de ter vaga (E3 só tem A): o trigger BEFORE INSERT
+    -- corre antes da verificação RLS (WITH CHECK), por isso numa equipa cheia
+    -- como E1 o erro seria o do trigger ("já tem 2 treinadores") e não o do RLS.
     begin
-      insert into public.team_coaches (team_id, user_id) values (v_e1, v_d);
+      insert into public.team_coaches (team_id, user_id) values (v_e3, v_d);
       v_falhas := v_falhas || 'treinador juntou-se a outra equipa'::text;
-    exception when insufficient_privilege then null;
+    exception
+      when insufficient_privilege then null;
+      when raise_exception then
+        v_falhas := v_falhas || ('treinador a juntar-se a E3: erro do trigger em vez do RLS: ' || sqlerrm);
     end;
     reset role;
 
