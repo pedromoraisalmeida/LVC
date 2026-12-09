@@ -1,0 +1,128 @@
+// O cabeçalho de cada ecrã não pode tapar conteúdo, nem partir o título em duas
+// linhas, nem ter botões esticados, de 390 px (telemóvel) a 1920 px (desktop).
+import { expect, test } from '@playwright/test'
+import { SEED, abrirEquipa, entrar, vigiarConsola } from './helpers.mjs'
+
+// Larguras extra verificadas no projeto "desktop" (além da do próprio projeto).
+const LARGURAS_DESKTOP = [768, 1024, 1920]
+
+async function abrirDetalhe(page) {
+  await abrirEquipa(page, SEED.equipa.nome)
+  await page.locator(`[data-event-id="${SEED.treinoPassado}"]`).click()
+  await expect(page.locator('#eventDetailsScreen')).toBeVisible()
+}
+
+const ECRAS = [
+  { id: 'dashboardScreen', abrir: async () => {} },
+  { id: 'calendarScreen', abrir: (page) => abrirEquipa(page, SEED.equipa.nome) },
+  { id: 'eventDetailsScreen', abrir: abrirDetalhe },
+  {
+    id: 'attendanceScreen',
+    abrir: async (page) => {
+      await abrirDetalhe(page)
+      await page.getByRole('button', { name: '📋 Ver Presenças' }).click()
+    },
+  },
+  { id: 'managementScreen', abrir: (page) => page.locator('#managementBtn').click() },
+  { id: 'teamsManagementScreen', abrir: (page) => page.locator('#teamsMgmtBtn').click() },
+  {
+    // O botão "Gerenciar" do calendário está escondido (TODO em showCalendar).
+    id: 'eventsManagementScreen',
+    abrir: async (page) => {
+      await abrirEquipa(page, SEED.equipa.nome)
+      await page.evaluate(() => window.showEventManagement())
+    },
+  },
+  {
+    id: 'attendanceReportScreen',
+    abrir: (page) => page.locator('.action-btn', { hasText: 'Assiduidade' }).click(),
+    // O relatório fica com "Carregando gráfico..." até se gerar: não se espera por ele.
+    semEsperarCarregamento: true,
+  },
+]
+
+/** Mede o ecrã visível e devolve a lista de problemas de layout encontrados. */
+function problemasDeLayout(id) {
+  const problemas = []
+  const ecra = document.getElementById(id)
+  const cabecalho = ecra.querySelector('.header')
+  const descrever = (el) =>
+    `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''}`
+
+  window.scrollTo(0, 0)
+  const cab = cabecalho.getBoundingClientRect()
+
+  // 1. Nenhum elemento visível do conteúdo fica tapado pelo cabeçalho.
+  for (const el of ecra.querySelectorAll('.content *')) {
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0) continue
+    const estilo = getComputedStyle(el)
+    if (estilo.visibility === 'hidden' || estilo.position === 'fixed') continue
+    if (r.top < cab.bottom - 0.5) {
+      problemas.push(`${descrever(el)} tapado: top ${Math.round(r.top)} < fundo do cabeçalho ${Math.round(cab.bottom)}`)
+      if (problemas.length >= 5) break
+    }
+  }
+
+  // 2. O título cabe numa linha e não é cortado.
+  const titulo = cabecalho.querySelector('h1')
+  const alturaLinha = parseFloat(getComputedStyle(titulo).lineHeight)
+  if (titulo.getBoundingClientRect().height > alturaLinha * 1.5) {
+    problemas.push(`título "${titulo.textContent}" em mais de uma linha`)
+  }
+  if (titulo.scrollWidth > titulo.clientWidth + 1) {
+    problemas.push(`título "${titulo.textContent}" cortado`)
+  }
+
+  // 3. Nenhum botão do cabeçalho se estica por metade da largura ou mais.
+  for (const botao of cabecalho.querySelectorAll('button')) {
+    const r = botao.getBoundingClientRect()
+    if (r.width > 0 && r.width >= cab.width / 2) {
+      problemas.push(`botão "${botao.textContent.trim()}" com ${Math.round(r.width)} px de ${Math.round(cab.width)} px`)
+    }
+  }
+
+  // 4. Sem scroll horizontal.
+  if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+    problemas.push(`scroll horizontal: ${document.documentElement.scrollWidth} > ${window.innerWidth}`)
+  }
+
+  // 5. O cabeçalho fica no topo depois de fazer scroll.
+  window.scrollTo(0, 400)
+  const depois = cabecalho.getBoundingClientRect()
+  if (Math.abs(depois.top) > 1 && window.scrollY > 0) {
+    problemas.push(`cabeçalho não fica no topo com scroll (top ${Math.round(depois.top)})`)
+  }
+  window.scrollTo(0, 0)
+
+  return problemas
+}
+
+test.describe('Cabeçalho', () => {
+  for (const ecra of ECRAS) {
+    test(`não tapa conteúdo em ${ecra.id}`, { tag: '@readonly' }, async ({ page }, testInfo) => {
+      const erros = vigiarConsola(page)
+      await entrar(page, 'admin')
+      await ecra.abrir(page)
+
+      const locEcra = page.locator(`#${ecra.id}`)
+      await expect(locEcra).toBeVisible()
+      if (!ecra.semEsperarCarregamento) {
+        await expect(locEcra.locator('.loading', { hasText: 'Carregando' })).toHaveCount(0)
+      }
+
+      const larguras = [null]
+      if (testInfo.project.name === 'desktop') larguras.push(...LARGURAS_DESKTOP)
+      const alturaOriginal = page.viewportSize().height
+
+      for (const largura of larguras) {
+        if (largura) await page.setViewportSize({ width: largura, height: alturaOriginal })
+        const larguraAtual = page.viewportSize().width
+        const problemas = await page.evaluate(problemasDeLayout, ecra.id)
+        expect(problemas, `${ecra.id} a ${larguraAtual} px`).toEqual([])
+      }
+
+      expect(erros).toEqual([])
+    })
+  }
+})

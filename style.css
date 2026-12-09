@@ -229,63 +229,92 @@ h3 {
   box-shadow: 0 0 0 3px rgba(44, 90, 160, 0.1);
 }
 
-/* DASHBOARD & CALENDAR SCREENS */
-
-#dashboardScreen,
-#calendarScreen,
-#eventDetailsScreen,
-#attendanceScreen {
-  background: var(--light-gray);
-  padding-top: 80px;
-}
+/* CABEÇALHO DOS ECRÃS
+   Filho direto do .screen e "sticky": fica no fluxo normal, por isso o
+   conteúdo começa sempre por baixo dele, seja qual for a sua altura. Disposição:
+   [Voltar] [título] [ações]; abaixo de 600 px as ações passam a uma 2.ª linha. */
 
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
   background: var(--white);
   border-bottom: 3px solid var(--accent-yellow);
-  padding: 15px 20px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  /* Em ecrãs largos, o conteúdo do cabeçalho alinha com o .container (1200 px) */
+  padding: 15px max(20px, calc((100% - 1160px) / 2));
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 1000;
+  gap: 12px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
   gap: 15px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .logo-small {
   width: 50px;
   height: 50px;
   object-fit: contain;
+  flex: none;
 }
 
 .header h1 {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
+  padding: 0;
   font-size: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.user-info {
+.header-acoes {
   display: flex;
   align-items: center;
-  gap: 15px;
+  justify-content: flex-end;
+  gap: 12px;
+  flex: none;
+  min-width: 0;
   font-size: 14px;
 }
 
-.user-info span {
+/* Sem nenhum botão visível (ex.: "Nova Equipa" numa época passada), não ocupa espaço */
+.header-acoes:not(:has(> :not([style*="display: none"]))) {
+  display: none;
+}
+
+.header-acoes #userEmail {
   color: var(--text-light);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Todos os botões do cabeçalho com o mesmo tamanho (o .btn-primary dos
+   formulários é maior e ocupa a largura toda) */
+.header .btn-back,
+.header .btn-logout,
+.header .btn-primary {
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .content {
   flex: 1;
   padding: 20px;
-  margin-top: 80px;
 }
 
 /* DASHBOARD ACTIONS */
@@ -1539,15 +1568,12 @@ tbody tr:first-child {
 
   /* HEADER */
   .header {
-    flex-direction: row;
     gap: 10px;
     padding: 12px;
-    height: auto;
   }
 
   .header-left {
     gap: 10px;
-    flex: 1;
   }
 
   .logo-small {
@@ -1557,18 +1583,11 @@ tbody tr:first-child {
 
   .header h1 {
     font-size: 18px;
-    margin: 0;
   }
 
-  .user-info {
-    flex-direction: column;
-    width: 100%;
+  .header-acoes {
     gap: 8px;
     font-size: 12px;
-  }
-
-  .user-info span {
-    display: block;
   }
 
   .btn-logout, .btn-back, .btn-primary {
@@ -1576,19 +1595,7 @@ tbody tr:first-child {
     font-size: 14px;
   }
 
-  /* SCREENS */
-  #dashboardScreen,
-  #calendarScreen,
-  #eventDetailsScreen,
-  #attendanceScreen,
-  #managementScreen,
-  #teamsManagementScreen,
-  #eventsManagementScreen {
-    padding-top: 120px;
-  }
-
   .content {
-    margin-top: 0;
     padding: 12px;
   }
 
@@ -1848,6 +1855,27 @@ tbody tr:first-child {
   }
 }
 
+/* Cabeçalho em telemóvel: [Voltar] [título] na 1.ª linha, ações na 2.ª, à direita */
+@media (max-width: 600px) {
+  .header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .header-acoes {
+    flex: 1 0 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .header .btn-back,
+  .header .btn-logout,
+  .header .btn-primary {
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+}
+
 /* ============= EXTRA SMALL (< 480px) ============= */
 
 @media (max-width: 480px) {
@@ -1866,16 +1894,6 @@ tbody tr:first-child {
   }
 
   /* CONTENT */
-  #dashboardScreen,
-  #calendarScreen,
-  #eventDetailsScreen,
-  #attendanceScreen,
-  #managementScreen,
-  #teamsManagementScreen,
-  #eventsManagementScreen {
-    padding-top: 100px;
-  }
-
   .content {
     padding: 8px;
   }
