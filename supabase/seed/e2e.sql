@@ -32,7 +32,7 @@
 --                       jogador desapareceu na tarefa 2.1)
 -- As contas criadas no painel do Auth chegam como treinador inativo (ver o
 -- handle_new_user); voltar a correr este seed depois de as criar.
--- (o login usa <username>@LVC.local; o Auth guarda o email em minúsculas)
+-- (o login usa <username>@lvc.local, em minúsculas)
 -- =============================================================================
 
 begin;
@@ -59,6 +59,13 @@ where id in ('e2e00000-0000-4000-8000-0000000000a1', 'e2e00000-0000-4000-8000-00
              'e2e00000-0000-4000-8000-0000000000a7', 'e2e00000-0000-4000-8000-0000000000a8',
              'e2e00000-0000-4000-8000-0000000000a9', 'e2e00000-0000-4000-8000-0000000000b1',
              'e2e00000-0000-4000-8000-0000000000b2', 'e2e00000-0000-4000-8000-0000000000c1');
+
+-- Contas criadas pelos testes de fumo da gestão de utilizadores (desde a 2.5):
+-- usernames e2e_tmp_<timestamp>. A Edge Function não apaga contas, por isso
+-- ficam (desativadas) até o seed voltar a correr. O _ vai escapado para não
+-- ser curinga do LIKE. A linha de public.users sai por cascade.
+delete from auth.users
+where email like 'e2e\_tmp\_%@lvc.local' escape '\';
 
 -- team_coaches e athlete_teams saem por cascade
 delete from public.teams

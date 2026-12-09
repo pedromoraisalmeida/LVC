@@ -229,24 +229,6 @@ h3 {
   box-shadow: 0 0 0 3px rgba(44, 90, 160, 0.1);
 }
 
-.auth-toggle {
-  text-align: center;
-  margin-top: 20px;
-  font-size: 14px;
-  color: var(--text-light);
-}
-
-.auth-toggle a {
-  color: var(--primary-blue);
-  text-decoration: none;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.auth-toggle a:hover {
-  text-decoration: underline;
-}
-
 /* DASHBOARD & CALENDAR SCREENS */
 
 #dashboardScreen,
@@ -1432,7 +1414,47 @@ tbody tr:first-child {
 
 .user-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Estado da conta (tarefa 2.5) */
+.estado-conta {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.estado-conta.ativa {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.estado-conta.inativa {
+  background: #eeeeee;
+  color: #616161;
+}
+
+.users-table tr.conta-inativa td {
+  color: var(--text-light);
+}
+
+.gestao-aviso {
+  margin-bottom: 12px;
+}
+
+.form-nota {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: var(--text-light);
+}
+
+.password-unica #passwordGerada {
+  font-family: monospace;
+  font-size: 18px;
+  letter-spacing: 1px;
 }
 
 .btn-edit {
@@ -1688,7 +1710,7 @@ tbody tr:first-child {
     font-size: 13px;
   }
 
-  .users-table th {
+  .users-table thead {
     display: none;
   }
 
@@ -1713,6 +1735,14 @@ tbody tr:first-child {
     font-weight: 600;
     color: var(--text-light);
     min-width: 80px;
+  }
+
+  .users-table td {
+    gap: 12px;
+  }
+
+  .users-table .user-actions {
+    justify-content: flex-end;
   }
 
   .users-table tbody tr:hover {
