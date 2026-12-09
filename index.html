@@ -66,6 +66,12 @@
           </button>
         </div>
 
+        <!-- Só para coordenador e super_admin, quando há equipas ativas com menos de 2 treinadores (3.2) -->
+        <div id="dashboardAviso" class="aviso-treinadores aviso-dashboard" style="display: none;" role="status">
+          <span id="dashboardAvisoTexto"></span>
+          <button type="button" class="btn-edit" onclick="showTeamsManagement()">Ver equipas</button>
+        </div>
+
         <h2 id="teamsTitle">Equipas</h2>
         <div id="teamsContainer" class="teams-grid">
           <p class="loading">Carregando equipas...</p>
@@ -198,6 +204,20 @@
                 <button type="button" onclick="closeTeamForm()" class="btn-secondary">Cancelar</button>
               </div>
             </form>
+          </div>
+        </div>
+
+        <!-- Janela "Treinadores" de uma equipa (tarefa 3.2); o conteúdo vem de renderCoachesForm -->
+        <div id="coachesFormContainer" class="event-form-modal" style="display: none;">
+          <div class="modal-content">
+            <button type="button" onclick="closeCoachesForm()" class="btn-close" aria-label="Fechar">✕</button>
+            <h2 id="coachesFormTitle">Treinadores</h2>
+            <p id="coachesFormAviso" class="success" style="display: none;" aria-live="polite"></p>
+            <p id="coachesFormErro" class="error" style="display: none;" aria-live="polite"></p>
+            <div id="coachesBody"></div>
+            <div class="form-actions">
+              <button type="button" onclick="closeCoachesForm()" class="btn-secondary">Fechar</button>
+            </div>
           </div>
         </div>
       </div>

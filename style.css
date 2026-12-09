@@ -2004,3 +2004,76 @@ tbody tr:first-child {
     max-width: none;
   }
 }
+
+/* TREINADORES DE CADA EQUIPA (tarefa 3.2) */
+.aviso-treinadores {
+  margin-bottom: 16px;
+  padding: 12px;
+  background: #fff8e1;
+  border: 1px solid #f0b400;
+  border-radius: 4px;
+  color: #7a4f00;
+  overflow-wrap: anywhere;
+}
+
+.aviso-dashboard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.aviso-dashboard span {
+  flex: 1 1 200px;
+}
+
+.aviso-dashboard .btn-edit {
+  min-height: 40px;
+}
+
+.team-card .equipa-falta,
+#coachesBody .equipa-falta {
+  margin-top: 4px;
+  font-weight: 600;
+  color: #b26a00;
+}
+
+.team-card .equipa-treinadores {
+  overflow-wrap: anywhere;
+}
+
+.team-card.equipa-gestao .event-actions {
+  flex-wrap: wrap;
+}
+
+.treinadores-lista {
+  list-style: none;
+  margin: 12px 0 16px;
+  padding: 0;
+}
+
+.treinadores-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--light-gray);
+  border-radius: 6px;
+}
+
+.treinadores-lista .treinador-nome {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.treinadores-lista .btn-delete {
+  flex: 0 0 auto;
+  min-height: 40px;
+}
+
+#coachesAddForm .btn-primary {
+  width: 100%;
+}

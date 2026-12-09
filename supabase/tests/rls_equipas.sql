@@ -1,7 +1,8 @@
 -- =============================================================================
 -- Testes RLS e de triggers da tarefa 2.2 (teams por época, team_coaches,
 -- estados, teams_alertas, events e attendances), mais o teste 18 da tarefa 3.1
--- (ecrã "Equipas" do coordenador, sem migração)
+-- (ecrã "Equipas" do coordenador) e o 19 da 3.2 (treinadores de cada equipa),
+-- ambos sem migração
 -- =============================================================================
 -- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
 -- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_equipas.sql), depois de aplicar
@@ -722,6 +723,89 @@ begin
     select count(*) into v_num from public.athlete_contacts where athlete_id = v_at1;
     reset role;
     if v_num <> 1 then v_falhas := v_falhas || 'coordenador deixou de ver o contacto'::text; end if;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  -- Tarefa 3.2 (treinadores de cada equipa, no ecrã Equipas): sem migração;
+  -- percorre o fluxo da janela "Treinadores" como coordenador e super_admin.
+  n := 19; teste := 'atribuir treinadores: 2 -> ativa; 3.º rejeitado; tirar 1 -> continua ativa e em teams_alertas; repor tira o alerta; pendente; treinador não mexe';
+  begin
+    perform pg_temp._cenario();
+    v_falhas := '{}';
+
+    -- E2 (aprovada, só C): o coordenador junta D -> ativa, sem alerta
+    perform pg_temp._como(v_coord);
+    insert into public.team_coaches (team_id, user_id) values (v_e2, v_d);
+    select estado into v_txt from public.teams where id = v_e2;
+    if v_txt <> 'ativa' then v_falhas := v_falhas || ('E2 com 2 treinadores ficou ' || v_txt); end if;
+    if exists (select 1 from public.teams_alertas where team_id = v_e2) then
+      v_falhas := v_falhas || 'E2 com 2 treinadores aparece em teams_alertas'::text;
+    end if;
+
+    -- 3.º treinador rejeitado
+    begin
+      insert into public.team_coaches (team_id, user_id) values (v_e2, v_a);
+      v_falhas := v_falhas || 'coordenador juntou um 3.º treinador a E2'::text;
+    exception when raise_exception then
+      if sqlerrm not like '%2 treinadores%' then v_falhas := v_falhas || ('erro inesperado: ' || sqlerrm); end if;
+    end;
+    reset role;
+
+    -- o treinador D não retira o colega C nem se junta a outra equipa
+    perform pg_temp._como(v_d);
+    delete from public.team_coaches where team_id = v_e2 and user_id = v_c;
+    get diagnostics v_num = row_count;
+    if v_num <> 0 then v_falhas := v_falhas || 'treinador retirou o colega'::text; end if;
+    begin
+      insert into public.team_coaches (team_id, user_id) values (v_e1, v_d);
+      v_falhas := v_falhas || 'treinador juntou-se a outra equipa'::text;
+    exception when insufficient_privilege then null;
+    end;
+    reset role;
+
+    -- o coordenador retira C: E2 continua ativa e aparece em teams_alertas com 1
+    perform pg_temp._como(v_coord);
+    delete from public.team_coaches where team_id = v_e2 and user_id = v_c;
+    get diagnostics v_num = row_count;
+    if v_num <> 1 then v_falhas := v_falhas || format('coordenador retirou %s linhas', v_num); end if;
+    select estado into v_txt from public.teams where id = v_e2;
+    if v_txt <> 'ativa' then v_falhas := v_falhas || ('E2 depois de tirar 1 ficou ' || v_txt); end if;
+    select n_treinadores into v_num from public.teams_alertas where team_id = v_e2;
+    if v_num is distinct from 1 then
+      v_falhas := v_falhas || format('teams_alertas para E2: %s (esperado 1)', v_num);
+    end if;
+    reset role;
+
+    -- o super_admin junta A: E2 sai do alerta e continua ativa
+    perform pg_temp._como(v_admin);
+    insert into public.team_coaches (team_id, user_id) values (v_e2, v_a);
+    if exists (select 1 from public.teams_alertas where team_id = v_e2) then
+      v_falhas := v_falhas || 'E2 continua em teams_alertas depois de repor o 2.º treinador'::text;
+    end if;
+    select estado into v_txt from public.teams where id = v_e2;
+    if v_txt <> 'ativa' then v_falhas := v_falhas || ('E2 depois de repor ficou ' || v_txt); end if;
+    reset role;
+
+    -- equipa pendente: o coordenador junta-lhe 2 treinadores e ela continua
+    -- pendente (só a aprovação a torna ativa, 3.3)
+    insert into public.teams (id, nome, escalao, estado)
+    values ('7e570000-0000-4000-8000-0000000002c9', 'RLS Eq Pendente', 'minis', 'pendente');
+    perform pg_temp._como(v_coord);
+    insert into public.team_coaches (team_id, user_id) values
+      ('7e570000-0000-4000-8000-0000000002c9', v_c),
+      ('7e570000-0000-4000-8000-0000000002c9', v_d);
+    select estado into v_txt from public.teams where id = '7e570000-0000-4000-8000-0000000002c9';
+    if v_txt <> 'pendente' then v_falhas := v_falhas || ('pendente com 2 treinadores ficou ' || v_txt); end if;
+    reset role;
 
     if cardinality(v_falhas) > 0 then
       raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');

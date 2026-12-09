@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DESCRICAO_MAX, NOME_MAX, acoesEquipa, epocaAceitaEquipas, equipasVisiveis, hojeLocal,
-  mensagemErroEquipa, rotuloTreinadores, textoConfirmarArquivar, textoConfirmarDesarquivar,
+  mensagemErroEquipa, textoConfirmarArquivar, textoConfirmarDesarquivar,
   validarEquipa,
 } from '../../src/equipas/gestao.js'
 
@@ -40,9 +40,9 @@ describe('validarEquipa', () => {
 })
 
 describe('acoesEquipa', () => {
-  it('editar e arquivar nas não arquivadas', () => {
+  it('editar, treinadores e arquivar nas não arquivadas (pendentes incluídas)', () => {
     for (const estado of ['pendente', 'aprovada', 'ativa']) {
-      expect(acoesEquipa(estado)).toEqual(['editar', 'arquivar'])
+      expect(acoesEquipa(estado)).toEqual(['editar', 'treinadores', 'arquivar'])
     }
   })
 
@@ -93,14 +93,6 @@ describe('epocaAceitaEquipas', () => {
 describe('hojeLocal', () => {
   it('usa a data local, com zeros à esquerda', () => {
     expect(hojeLocal(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05')
-  })
-})
-
-describe('rotuloTreinadores', () => {
-  it('mostra N/2', () => {
-    expect(rotuloTreinadores(0)).toBe('0/2 treinadores')
-    expect(rotuloTreinadores(2)).toBe('2/2 treinadores')
-    expect(rotuloTreinadores(undefined)).toBe('0/2 treinadores')
   })
 })
 
