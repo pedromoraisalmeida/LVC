@@ -60,7 +60,7 @@ Os três ficheiros de `supabase/lote_fase2/` usam a conta `pedroalmeida`. Se o t
 
 | Linha | Esperado agora |
 |---|---|
-| 1 (motivos) | `6/6` se a migração dos motivos já foi aplicada; menos se não foi |
+| 1 (motivos) | `6/6` (os motivos foram inseridos em produção a 2026-12-03) |
 | 2, 3, 4 (2.1, 2.2, 2.3) | `não aplicada` |
 | 5 (privilégios do service_role) | `sim` (o projeto de produção já dava tudo ao `service_role`) |
 | 6 (cópias `migracao_2_*`) | `nenhuma` |
@@ -99,7 +99,7 @@ delete from public.users       where email = '<email>';
 
 Linhas `info` (não impedem nada):
 
-- **11. Motivos de justificação.** Responde à pergunta "a migração dos motivos já lá está?". **No repositório não há registo de que tenha sido aplicada em produção.** O PR #13 deixou "correr o mesmo SQL em produção" como passo por fazer, e nada indica que tenha sido feito. Com `6/6`, já está aplicada; com menos, não está. **Em qualquer dos casos, corre-a no passo 2:** é idempotente e só insere os motivos que faltam (sem distinguir maiúsculas nem espaços nas pontas).
+- **11. Motivos de justificação.** A migração dos motivos já foi aplicada em produção: o insert foi corrido a 2026-12-03 e a contagem deu 6. Esperado: `6/6`. Mesmo assim, corre-a no passo 2, para o lote ficar completo; é idempotente e lá não deve ter efeito. *Se der menos de `6/6`:* alguém apagou ou renomeou motivos depois de 3/12. A migração repõe os que faltam, mas diz-me o que mudou.
 - **12. Perfis sem conta no Auth.** Com mais de 0, a 2.1 deixa a FK `users_id_fkey` como `NOT VALID` e avisa com um NOTICE. A limpeza apaga esses perfis e valida a FK.
 - **13. Tabelas fora do esquema conhecido.** A limpeza não lhes toca. Se houver alguma, diz-me o que é antes do passo 4.
 - **14. FK de outras tabelas.** Uma FK de uma tabela que não está na lista para `auth.users` ou para uma das tabelas a limpar pode fazer a limpeza falhar (sem apagar nada). Se aparecer alguma, trata dela antes do passo 4.
@@ -115,7 +115,7 @@ Esta é a **lista exata e ordenada** das migrações a aplicar em produção. É
 
 | # | Ficheiro | Tarefa |
 |---|---|---|
-| 1 | `20261203180000_motivos_justificacao.sql` | Motivos de justificação (#13) |
+| 1 | `20261203180000_motivos_justificacao.sql` | Motivos de justificação (#13). Já aplicada em produção a 2026-12-03: não deve ter efeito |
 | 2 | `20261204100000_papeis_epocas_escaloes.sql` | 2.1 |
 | 3 | `20261205100000_equipas_epoca.sql` | 2.2 |
 | 4 | `20261206100000_atletas_inscricoes.sql` | 2.3 |
@@ -127,8 +127,11 @@ Corre cada migração num separador novo, depois da previsão indicada. Depois d
 
 ### 2.1 Motivos de justificação
 
+Os motivos já foram inseridos em produção a 2026-12-03 (contagem 6). A migração corre-se na mesma, para o lote seguir a lista completa, mas **não deve ter efeito**: só insere os motivos que não existem (sem distinguir maiúsculas nem espaços nas pontas).
+
 - **Correr:** `supabase/migrations/20261203180000_motivos_justificacao.sql`.
-- **Esperado:** sucesso. Em `verificacao.sql`, a linha 1 dá `6/6`.
+- **Esperado:** sucesso, sem inserir nada (`INSERT 0 0`, se o editor mostrar a contagem). Em `verificacao.sql`, a linha 1 dá `6/6` e a linha 31 (`justifications`) dá o mesmo número que antes.
+- **Se a contagem de `justifications` aumentar:** faltava algum motivo, ou tinha outra grafia (ver a linha 11 do 1.2). Os motivos inseridos são os da lista e não fazem mal, mas diz-me qual era a diferença.
 - **Se falhar:** não alterou nada. Pode correr-se outra vez. O único erro plausível é de permissões: confirma que estás no SQL Editor (papel `postgres`) e manda-me a mensagem.
 
 ### 2.2 Papéis, épocas e escalões (2.1)
