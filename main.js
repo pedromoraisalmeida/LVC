@@ -136,15 +136,14 @@ async function showDashboard() {
   if (PAPEIS_GESTAO.includes(await meuPapel())) {
     botaoEquipas.style.display = ''
     loadDashboardAviso(pedidoAviso)
-    const header = document.querySelector('#dashboardScreen .header')
     if (!document.getElementById('managementBtn')) {
       const btn = document.createElement('button')
       btn.id = 'managementBtn'
       btn.className = 'btn-primary'
       btn.textContent = '⚙️ Gestão'
-      btn.style.margin = '0'
       btn.onclick = () => showManagement()
-      header.appendChild(btn)
+      // Fica nas ações do cabeçalho, antes do "Sair".
+      document.querySelector('#dashboardScreen .header-acoes .btn-logout').before(btn)
     }
   }
 }

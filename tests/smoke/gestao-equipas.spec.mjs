@@ -65,7 +65,7 @@ test.describe('Equipas do coordenador', () => {
     await expect(page.locator('#novaEquipaBtn')).toBeHidden()
 
     // Sem scroll horizontal da página (a 390 px no projeto telemovel), e o
-    // seletor de época não fica por baixo do cabeçalho fixo.
+    // seletor de época não fica tapado pelo cabeçalho.
     const medidas = await page.evaluate(() => ({
       conteudo: document.documentElement.scrollWidth,
       janela: window.innerWidth,

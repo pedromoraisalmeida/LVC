@@ -26,6 +26,7 @@ Deploy: a Vercel corre `npm ci` e `npm run build` e serve o `dist/` (`vercel.jso
   - Estado global em variáveis de topo: `currentUser`, `userTeams`, `selectedTeam`, `editingEventId`, `reportData`.
   - Navegação: `showScreen(screenId)` esconde todos os ecrãs e mostra um. Ao adicionar um ecrã novo, acrescenta o id à lista `allScreens` dentro de `showScreen`.
   - O padrão habitual é `showX()` (mudar de ecrã) seguido de `loadX()` (consulta ao Supabase e renderização via template strings em `innerHTML`).
+  - Cabeçalho dos ecrãs: `<div class="header">` é filho direto do `.screen` (antes do `.container`) e é `position: sticky`, por isso não precisa de compensação de altura no conteúdo. Leva `[.btn-back] [h1] [.header-acoes]`; os botões de ação vão dentro de `.header-acoes`, que abaixo de 600 px passa a uma 2.ª linha. O teste `tests/smoke/cabecalho.spec.mjs` verifica, em cada ecrã, que nada fica tapado, que o título fica numa linha e que não há scroll horizontal.
 
 ## Modelo de dados e autenticação (Supabase)
 

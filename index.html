@@ -40,18 +40,17 @@
 
   <!-- SCREEN 2: DASHBOARD -->
   <div id="dashboardScreen" class="screen" style="display: none;">
-    <div class="container">
-      <div class="header">
-        <div class="header-left">
-          <img src="logo.png" alt="Lousã Volei" class="logo-small">
-          <h1>Lousã Volei</h1>
-        </div>
-        <div class="user-info">
-          <span id="userEmail"></span>
-          <button onclick="handleLogout()" class="btn-logout">Sair</button>
-        </div>
+    <div class="header">
+      <div class="header-left">
+        <img src="logo.png" alt="Lousã Volei" class="logo-small">
+        <h1>Lousã Volei</h1>
       </div>
-
+      <div class="header-acoes">
+        <span id="userEmail"></span>
+        <button onclick="handleLogout()" class="btn-logout">Sair</button>
+      </div>
+    </div>
+    <div class="container">
       <div class="content">
         <!-- Botões de Ação Rápida -->
         <div class="dashboard-actions">
@@ -82,13 +81,14 @@
 
   <!-- SCREEN 3: CALENDÁRIO -->
   <div id="calendarScreen" class="screen" style="display: none;">
-    <div class="container">
-      <div class="header">
-        <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
-        <h1 id="teamName"></h1>
-        <button id="manageEventsBtn" class="btn-primary" onclick="showEventManagement()" style="margin: 0;">⚙️ Gerenciar</button>
+    <div class="header">
+      <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
+      <h1 id="teamName"></h1>
+      <div class="header-acoes">
+        <button id="manageEventsBtn" class="btn-primary" onclick="showEventManagement()">⚙️ Gerenciar</button>
       </div>
-
+    </div>
+    <div class="container">
       <div class="content">
         <h2>Eventos</h2>
         <div id="eventsContainer" class="events-list">
@@ -100,13 +100,11 @@
 
   <!-- SCREEN 4: DETALHES DO EVENTO -->
   <div id="eventDetailsScreen" class="screen" style="display: none;">
+    <div class="header">
+      <button onclick="goToCalendar()" class="btn-back">← Voltar</button>
+      <h1>Detalhes do Evento</h1>
+    </div>
     <div class="container">
-      <div class="header">
-        <button onclick="goToCalendar()" class="btn-back">← Voltar</button>
-        <h1>Detalhes do Evento</h1>
-        <div></div>
-      </div>
-
       <div class="content">
         <div id="eventDetailsContainer" class="event-details-card">
           <p class="loading">Carregando...</p>
@@ -117,13 +115,11 @@
 
   <!-- SCREEN 5: PRESENÇAS -->
   <div id="attendanceScreen" class="screen" style="display: none;">
+    <div class="header">
+      <button onclick="goToCalendar()" class="btn-back">← Voltar</button>
+      <h1>Presenças</h1>
+    </div>
     <div class="container">
-      <div class="header">
-        <button onclick="goToCalendar()" class="btn-back">← Voltar</button>
-        <h1>Presenças</h1>
-        <div></div>
-      </div>
-
       <div class="content">
         <div id="attendanceContainer" class="attendance-card">
           <p class="loading">Carregando...</p>
@@ -134,13 +130,14 @@
 
   <!-- SCREEN 9: GESTÃO DE UTILIZADORES (super_admin e coordenador) -->
   <div id="managementScreen" class="screen" style="display: none;">
-    <div class="container">
-      <div class="header">
-        <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
-        <h1>⚙️ Gestão de Utilizadores</h1>
-        <button class="btn-primary" onclick="showCreateUserForm()" style="margin: 0;">➕ Novo Utilizador</button>
+    <div class="header">
+      <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
+      <h1>⚙️ Gestão de Utilizadores</h1>
+      <div class="header-acoes">
+        <button class="btn-primary" onclick="showCreateUserForm()">➕ Novo Utilizador</button>
       </div>
-
+    </div>
+    <div class="container">
       <div class="content">
         <div id="usersListContainer" class="users-table">
           <p class="loading">Carregando utilizadores...</p>
@@ -151,13 +148,14 @@
 
   <!-- ECRÃ: EQUIPAS DO COORDENADOR (tarefa 3.1) -->
   <div id="teamsManagementScreen" class="screen" style="display: none;">
-    <div class="container">
-      <div class="header">
-        <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
-        <h1>🏐 Equipas</h1>
-        <button id="novaEquipaBtn" class="btn-primary" onclick="showCreateTeamForm()" style="margin: 0;">➕ Nova Equipa</button>
+    <div class="header">
+      <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
+      <h1>🏐 Equipas</h1>
+      <div class="header-acoes">
+        <button id="novaEquipaBtn" class="btn-primary" onclick="showCreateTeamForm()">➕ Nova Equipa</button>
       </div>
-
+    </div>
+    <div class="container">
       <div class="content">
         <div class="equipas-filtros">
           <div class="form-group">
@@ -226,13 +224,14 @@
 
   <!-- SCREEN 10: GESTÃO DE EVENTOS -->
   <div id="eventsManagementScreen" class="screen" style="display: none;">
-    <div class="container">
-      <div class="header">
-        <button onclick="goToCalendar()" class="btn-back">← Voltar</button>
-        <h1>📅 Gerenciar Eventos</h1>
-        <button class="btn-primary" onclick="showCreateEventForm()" style="margin: 0;">➕ Novo Evento</button>
+    <div class="header">
+      <button onclick="goToCalendar()" class="btn-back">← Voltar</button>
+      <h1>📅 Gerenciar Eventos</h1>
+      <div class="header-acoes">
+        <button class="btn-primary" onclick="showCreateEventForm()">➕ Novo Evento</button>
       </div>
-
+    </div>
+    <div class="container">
       <div class="content">
         <!-- Lista de eventos -->
         <div id="eventsListContainer" class="events-management-list">
@@ -300,13 +299,14 @@
 
   <!-- SCREEN 11: RELATÓRIO DE ASSIDUIDADE -->
   <div id="attendanceReportScreen" class="screen" style="display: none;">
-    <div class="container">
-      <div class="header">
-        <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
-        <h1>📊 Relatório de Assiduidade</h1>
-        <button class="btn-primary" onclick="exportToExcel()" style="margin: 0;">📥 Exportar</button>
+    <div class="header">
+      <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
+      <h1>📊 Relatório de Assiduidade</h1>
+      <div class="header-acoes">
+        <button class="btn-primary" onclick="exportToExcel()">📥 Exportar</button>
       </div>
-
+    </div>
+    <div class="container">
       <div class="content">
         <!-- FILTROS -->
         <div class="report-filters">
