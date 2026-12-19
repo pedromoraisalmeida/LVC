@@ -10,7 +10,7 @@
 // (como e2e_treinador) e apagam-nas no início e no fim, com a sessão do
 // coordenador. O 2.º treinador é o perfil e2e_treinador2 do seed.
 import { expect, test } from '@playwright/test'
-import { entrar, vigiarConsola } from './helpers.mjs'
+import { acoesDaLinha, clicarAcao, entrar, esperarRede, linhaDaLista, seguirRede, vigiarConsola } from './helpers.mjs'
 
 const PREFIXO = 'E2E Proposta '
 
@@ -22,14 +22,18 @@ async function apagarPropostasTeste(page) {
   }, PREFIXO)
 }
 
-/** Sai (depois de o dashboard acabar de carregar) e entra com outro papel. */
+/**
+ * Sai (depois de o dashboard acabar de carregar, incluindo o aviso do
+ * coordenador) e entra com outro papel. Precisa de seguirRede(page) no início
+ * do teste.
+ */
 async function trocarPara(page, papel) {
   await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
-  await page.waitForLoadState('networkidle')
+  await esperarRede(page)
   await page.getByRole('button', { name: 'Sair' }).click()
   await expect(page.locator('#loginScreen')).toBeVisible()
   await entrar(page, papel, { navegar: false })
-  await page.waitForLoadState('networkidle')
+  await esperarRede(page)
 }
 
 /** Volta ao dashboard a partir de outro ecrã. */
@@ -52,14 +56,14 @@ async function propor(page, nome, descricao = '') {
   await expect(page.locator('#dashboardMensagem')).toContainText('fica pendente')
 }
 
-const cartaoDashboard = (page, nome) =>
-  page.locator('#teamsContainer .team-card', { has: page.locator('h3', { hasText: new RegExp(`^${nome}$`) }) })
-
-const cartaoEquipas = (page, nome) =>
-  page.locator('#equipasListContainer .team-card', { has: page.locator('h3', { hasText: new RegExp(`^${nome}$`) }) })
+// Linhas das listas compactas (src/ui/lista.js)
+const cartaoDashboard = (page, nome) => linhaDaLista(page, '#teamsContainer', nome)
+const cartaoEquipas = (page, nome) => linhaDaLista(page, '#equipasListContainer', nome)
+const estado = (linha) => linha.locator('.etiqueta')
 
 test.describe('Propostas de equipa', () => {
   test('o treinador tem "Propor equipa" (só épocas atual e futuras); o coordenador não', { tag: '@readonly' }, async ({ page }) => {
+    seguirRede(page)
     const erros = vigiarConsola(page)
     await entrar(page, 'treinador')
     const botao = page.locator('#proporEquipaBtn')
@@ -103,6 +107,7 @@ test.describe('Propostas de equipa', () => {
   })
 
   test('propor e editar (treinador); aviso, aprovar com o 2.º treinador -> ativa (coordenador)', async ({ page }) => {
+    seguirRede(page)
     const erros = vigiarConsola(page)
     await entrar(page, 'coordenador')
     expect(await apagarPropostasTeste(page)).toBeNull()
@@ -113,9 +118,10 @@ test.describe('Propostas de equipa', () => {
       await trocarPara(page, 'treinador')
       await propor(page, nome, 'Proposta dos testes de fumo.')
       let c = cartaoDashboard(page, nome)
-      await expect(c.locator('.team-estado')).toHaveText('Pendente')
-      await expect(c.locator('.proposta-nota')).toBeVisible()
-      await c.getByRole('button', { name: 'Editar proposta' }).click()
+      await expect(estado(c)).toHaveText('Pendente')
+      // Uma só ação: botão "Editar" na linha (aria-label "Editar proposta <nome>")
+      await expect(c.locator('details.menu-acoes')).toHaveCount(0)
+      await clicarAcao(c, `Editar proposta ${nome}`)
       await expect(page.locator('#teamFormTitle')).toHaveText('Editar proposta')
       await expect(page.locator('#teamFormNome')).toHaveValue(nome)
       await page.locator('#teamFormDescricao').fill('Descrição editada.')
@@ -134,16 +140,17 @@ test.describe('Propostas de equipa', () => {
       await expect(page.locator('#equipasAvisoPropostas')).toContainText(nome)
 
       c = cartaoEquipas(page, nome)
-      await expect(c.locator('.team-estado')).toHaveText('Pendente')
+      await expect(estado(c)).toHaveText('Pendente')
       await expect(c.locator('.equipa-proposta')).toHaveText(/^Proposta por .+ a \d{2}\/\d{2}\/\d{4}$/)
-      await expect(c.locator('.equipa-descricao')).toHaveText('Descrição editada.')
-      await expect(c.getByRole('button', { name: 'Arquivar' })).toHaveCount(0)
+      expect(await acoesDaLinha(c)).toEqual(['Aprovar', 'Recusar', 'Editar', 'Treinadores'])
       // as pendentes aparecem antes das outras
-      const primeiroEstado = await page.locator('#equipasListContainer .team-card .team-estado').first().textContent()
+      const primeiroEstado = await page.locator('#equipasListContainer .item-lista .etiqueta').first().textContent()
       expect(primeiroEstado).toBe('Pendente')
 
-      // Aprovar: sem escolha dá erro; com o e2e_treinador2 fica ativa
-      await c.getByRole('button', { name: 'Aprovar' }).click()
+      // Aprovar: a janela mostra a descrição (que não está na lista); sem
+      // escolha dá erro; com o e2e_treinador2 fica ativa
+      await clicarAcao(c, 'Aprovar')
+      await expect(page.locator('#approveDescricao')).toHaveText('Descrição editada.')
       const janela = page.locator('#approveFormContainer')
       await expect(janela).toBeVisible()
       await expect(page.locator('#approveFormTitle')).toHaveText(`Aprovar ${nome}`)
@@ -155,8 +162,9 @@ test.describe('Propostas de equipa', () => {
       await page.locator('#approveFormBtn').click()
       await expect(janela).toBeHidden()
       await expect(page.locator('#equipasListContainer .gestao-aviso')).toHaveText(`Proposta ${nome} aprovada: a equipa está ativa.`)
-      await expect(c.locator('.team-estado')).toHaveText('Ativa')
-      await expect(c.locator('.equipa-treinadores')).toHaveText(/\(2\/2\)$/)
+      await expect(estado(c)).toHaveText('Ativa')
+      await expect(c.locator('.equipa-treinadores')).toHaveText(/^.+, .+$/)
+      await expect(c.locator('.equipa-falta')).toHaveCount(0)
       await expect(page.locator('#equipasAvisoPropostas', { hasText: nome })).toHaveCount(0)
 
       expect(erros).toEqual([])
@@ -166,6 +174,7 @@ test.describe('Propostas de equipa', () => {
   })
 
   test('aprovar com "Escolher depois" (aprovada, no aviso); recusar com motivo, que o treinador vê', async ({ page }) => {
+    seguirRede(page)
     const erros = vigiarConsola(page)
     await entrar(page, 'coordenador')
     expect(await apagarPropostasTeste(page)).toBeNull()
@@ -186,20 +195,20 @@ test.describe('Propostas de equipa', () => {
 
       // "Escolher depois": aprovada só com o proponente, com a marca e no aviso
       let c = cartaoEquipas(page, nomeAprovar)
-      await c.getByRole('button', { name: 'Aprovar' }).click()
+      await clicarAcao(c, 'Aprovar')
       await expect(page.locator('#approveFormContainer')).toBeVisible()
       await page.locator('#approveTreinador').selectOption('depois')
       await page.locator('#approveFormBtn').click()
       await expect(page.locator('#approveFormContainer')).toBeHidden()
       await expect(page.locator('#equipasListContainer .gestao-aviso'))
         .toHaveText(`Proposta ${nomeAprovar} aprovada: falta 1 treinador para ficar ativa.`)
-      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
+      await expect(estado(c)).toHaveText('Aprovada')
       await expect(c.locator('.equipa-falta')).toHaveText('⚠️ Falta 1 treinador')
       await expect(page.locator('#equipasAvisoAprovadas')).toContainText(`${nomeAprovar} (1)`)
 
       // Recusar: sem motivo dá erro; com motivo fica arquivada e sai da lista
       c = cartaoEquipas(page, nomeRecusar)
-      await c.getByRole('button', { name: 'Recusar' }).click()
+      await clicarAcao(c, 'Recusar')
       const janela = page.locator('#rejectFormContainer')
       await expect(janela).toBeVisible()
       await expect(page.locator('#rejectFormNota')).toContainText('vê o motivo')
@@ -212,7 +221,7 @@ test.describe('Propostas de equipa', () => {
       await expect(page.locator('#equipasListContainer .gestao-aviso')).toHaveText(`Proposta ${nomeRecusar} recusada.`)
       await expect(c).toHaveCount(0)
       await page.locator('#equipasMostrarArquivadas').check()
-      await expect(c.locator('.team-estado')).toHaveText('Arquivada')
+      await expect(estado(c)).toHaveText('Arquivada')
       await page.locator('#equipasMostrarArquivadas').uncheck()
 
       // Dashboard do coordenador: o aviso inclui a equipa aprovada sem os 2 treinadores
@@ -222,11 +231,11 @@ test.describe('Propostas de equipa', () => {
       // Treinador: a recusada aparece com o motivo e sai dos cartões
       await trocarPara(page, 'treinador')
       await expect(cartaoDashboard(page, nomeRecusar)).toHaveCount(0)
-      await expect(cartaoDashboard(page, nomeAprovar).locator('.team-estado')).toHaveText('Aprovada')
-      const recusada = page.locator('#minhasPropostas .team-card', { hasText: nomeRecusar })
-      await expect(recusada.locator('.team-estado')).toHaveText('Recusada')
+      await expect(estado(cartaoDashboard(page, nomeAprovar))).toHaveText('Aprovada')
+      const recusada = linhaDaLista(page, '#minhasPropostas', nomeRecusar)
+      await expect(estado(recusada)).toHaveText('Recusada')
       await expect(recusada.locator('.proposta-recusa')).toHaveText(new RegExp(`^Recusada a \\d{2}/\\d{2}/\\d{4}: ${motivo}$`))
-      await expect(recusada.getByRole('button', { name: 'Editar proposta' })).toHaveCount(0)
+      expect(await acoesDaLinha(recusada)).toEqual([])
 
       await trocarPara(page, 'coordenador')
       expect(erros).toEqual([])

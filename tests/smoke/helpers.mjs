@@ -7,9 +7,10 @@ export const SEED = {
   outraEquipa: { id: 'e2e00000-0000-4000-8000-000000000002', nome: 'E2E Outra Equipa' },
   // Equipa da época 2025/26 treinada pelo e2e_treinador (não aparece no dashboard)
   equipaEpocaAnterior: { id: 'e2e00000-0000-4000-8000-000000000003', nome: 'E2E Época Anterior' },
-  // Treino passado (current_date - 14), com presenças marcadas pelo seed
+  // Treino e1 (dia do seed - 14), com presenças marcadas pelo seed
   treinoPassado: 'e2e00000-0000-4000-8000-0000000000e1',
-  // Treino futuro (current_date + 2), sem presenças marcadas pelo seed
+  // Treino e5 (dia do seed + 2), sem presenças marcadas pelo seed. Só é futuro
+  // enquanto o seed for recente: os testes não podem contar com isso.
   treinoFuturo: 'e2e00000-0000-4000-8000-0000000000e5',
   jogoFuturo: 'e2e00000-0000-4000-8000-0000000000e7',
   eventoOutraEquipa: 'e2e00000-0000-4000-8000-0000000000f1',
@@ -53,6 +54,37 @@ export function vigiarConsola(page) {
   return erros
 }
 
+// Esperas da rede por página (seguirRede), para esperarRede(page).
+const redes = new WeakMap()
+
+/**
+ * Segue os pedidos da página. A função devolvida (e esperarRede(page)) só
+ * acaba quando não há pedidos pendentes há 500 ms. Chamar antes de navegar.
+ * Serve para sair da sessão sem cortar pedidos a meio (ficariam sem sessão e
+ * davam 401/403 na consola). Não usar waitForLoadState('networkidle') para
+ * isto: numa SPA, depois da 1.ª carga da página, resolve logo.
+ */
+export function seguirRede(page) {
+  const pendentes = new Set()
+  let ultima = Date.now()
+  const mexeu = () => { ultima = Date.now() }
+  page.on('request', (r) => { pendentes.add(r); mexeu() })
+  page.on('requestfinished', (r) => { pendentes.delete(r); mexeu() })
+  page.on('requestfailed', (r) => { pendentes.delete(r); mexeu() })
+  const esperar = async () => {
+    await expect.poll(() => pendentes.size === 0 && Date.now() - ultima > 500, { timeout: 15_000 }).toBe(true)
+  }
+  redes.set(page, esperar)
+  return esperar
+}
+
+/** Espera que a rede da página pare (precisa de seguirRede(page) antes). */
+export async function esperarRede(page) {
+  const esperar = redes.get(page)
+  if (!esperar) throw new Error('Chamar seguirRede(page) antes de navegar')
+  await esperar()
+}
+
 /**
  * Faz login pelo formulário e espera pelo dashboard com as equipas carregadas.
  * Com { navegar: false } usa o ecrã de login já aberto, sem recarregar a página
@@ -71,11 +103,83 @@ export async function entrar(page, papel, { navegar = true } = {}) {
   await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
 }
 
+/**
+ * Dia em que o seed foi corrido ('AAAA-MM-DD'). As datas do seed são relativas
+ * a esse dia (current_date), e o treinoPassado fica 14 dias antes. Precisa de
+ * uma sessão que veja a equipa E2E Teste.
+ */
+export async function diaDoSeed(page) {
+  const data = await page.evaluate(async (id) => {
+    const { data, error } = await supabaseClient.from('events').select('data').eq('id', id).maybeSingle()
+    return error ? `erro: ${error.message}` : data?.data ?? null
+  }, SEED.treinoPassado)
+  expect(data, 'treino passado do seed (correr supabase/seed/e2e.sql)').toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  const dia = new Date(`${data}T12:00:00Z`)
+  dia.setUTCDate(dia.getUTCDate() + 14)
+  return dia.toISOString().slice(0, 10)
+}
+
+/**
+ * Fixa o relógio do browser ao meio-dia do dia do seed, para os testes que
+ * dependem de "hoje" (ex.: o período "Mês Atual" do relatório) não dependerem
+ * de o seed ter sido corrido há pouco. Só mexe no Date da página; o servidor
+ * (tokens, RLS) continua com a hora real.
+ */
+export async function fixarDiaDoSeed(page) {
+  const dia = await diaDoSeed(page)
+  await page.clock.setFixedTime(`${dia}T12:00:00Z`)
+  return dia
+}
+
 /** Abre o calendário de uma equipa a partir do dashboard. */
 export async function abrirEquipa(page, nomeEquipa) {
-  const cartao = page.locator('.team-card', { hasText: nomeEquipa })
-  await cartao.getByRole('button', { name: 'Ver Eventos' }).click()
+  await linhaDaLista(page, '#teamsContainer', nomeEquipa).locator('.item-abrir').click()
   await expect(page.locator('#calendarScreen')).toBeVisible()
   await expect(page.locator('#teamName')).toHaveText(nomeEquipa)
   await expect(page.locator('#eventsContainer .loading')).toHaveCount(0)
+}
+
+// --- Listas compactas (src/ui/lista.js) ---
+
+const escaparRegex = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A linha de uma lista compacta dentro de container, pelo título exato. */
+export function linhaDaLista(page, container, titulo) {
+  return page.locator(`${container} .item-lista`, {
+    has: page.locator('.item-titulo', { hasText: new RegExp(`^${escaparRegex(titulo)}$`) }),
+  })
+}
+
+/**
+ * Nomes das ações de uma linha: as do menu "⋯" (abre-o, lê e fecha com Esc)
+ * ou o botão da própria linha. [] se não houver nenhuma.
+ */
+export async function acoesDaLinha(linha) {
+  await expect(linha).toBeVisible()
+  const menu = linha.locator('details.menu-acoes')
+  if (await menu.count()) {
+    await menu.locator('summary').click()
+    await expect(menu.locator('.menu-acoes-lista')).toBeVisible()
+    const nomes = (await menu.locator('.menu-acoes-item').allTextContents()).map(t => t.trim())
+    await linha.page().keyboard.press('Escape')
+    await expect(menu.locator('.menu-acoes-lista')).toBeHidden()
+    return nomes
+  }
+  return (await linha.locator('.item-acoes button').allTextContents()).map(t => t.trim())
+}
+
+/**
+ * Carrega numa ação de uma linha: abre o menu "⋯" se houver, senão usa o botão
+ * da linha (que pode ter um aria-label mais longo, ex.: "Editar proposta X").
+ */
+export async function clicarAcao(linha, nome) {
+  await expect(linha).toBeVisible()
+  const menu = linha.locator('details.menu-acoes')
+  if (await menu.count()) {
+    await menu.locator('summary').click()
+    await menu.locator('.menu-acoes-lista').getByRole('button', { name: nome, exact: true }).click()
+    await expect(menu.locator('.menu-acoes-lista')).toBeHidden()
+  } else {
+    await linha.locator('.item-acoes').getByRole('button', { name: nome }).click()
+  }
 }

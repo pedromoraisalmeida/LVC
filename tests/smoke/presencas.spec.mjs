@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { SEED, abrirEquipa, entrar, vigiarConsola } from './helpers.mjs'
 
-// Escreve no LVC-dev (tabela attendances do treino futuro do seed).
+// Escreve no LVC-dev (tabela attendances do treino e5 do seed).
+// Não depende do dia em que o seed foi corrido: as datas que contam são as do
+// seed entre si (o treino e1 é antes da saída da Atleta Teste Saída, o e5 é
+// depois), e a app não impede marcar presenças em treinos passados.
 // Não tem a tag @readonly: não corre contra previews.
 test.describe('Presenças', () => {
   test('marcar e desmarcar uma presença', async ({ page }) => {
@@ -50,15 +53,16 @@ test.describe('Presenças', () => {
       await expect(page.locator('#attendanceContainer .loading')).toHaveCount(0)
     }
 
-    // Treino de há 14 dias: a atleta que saiu há 10 dias ainda estava inscrita.
+    // Treino e1 (dia do seed - 14): a atleta que saiu no dia do seed - 10 ainda
+    // estava inscrita.
     await abrirPresencas(SEED.treinoPassado)
     await expect(page.locator('.attendance-item', { hasText: SEED.atletaSaida.nome })).toBeVisible()
 
     await page.getByRole('button', { name: '← Voltar ao Calendário' }).click()
     await expect(page.locator('#calendarScreen')).toBeVisible()
 
-    // Treino futuro: já não aparece. A dupla aparece com o número e as posições
-    // da inscrição nesta equipa.
+    // Treino e5 (dia do seed + 2), depois da saída: já não aparece. A dupla
+    // aparece com o número e as posições da inscrição nesta equipa.
     await abrirPresencas(SEED.treinoFuturo)
     await expect(page.locator('.attendance-item', { hasText: SEED.atleta })).toBeVisible()
     await expect(page.locator('.attendance-item', { hasText: SEED.atletaSaida.nome })).toHaveCount(0)

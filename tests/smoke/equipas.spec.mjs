@@ -5,7 +5,7 @@
 // coordenador apaga no fim (e no início, se tiver ficado alguma de uma execução
 // anterior que falhou a meio).
 import { expect, test } from '@playwright/test'
-import { SEED, entrar } from './helpers.mjs'
+import { SEED, entrar, linhaDaLista } from './helpers.mjs'
 
 /** Apaga, com a sessão do coordenador, as propostas de teste que existam. */
 async function apagarPropostas(page) {
@@ -58,9 +58,9 @@ test.describe('Equipas', () => {
       // mantém-se ao recarregar e a app abre logo no dashboard).
       await page.reload()
       await expect(page.locator('#dashboardScreen')).toBeVisible()
-      const cartao = page.locator('.team-card', { hasText: nome })
-      await expect(cartao.locator('.team-estado')).toHaveText('Pendente')
-      await expect(cartao).toContainText('Treinador')
+      const linha = linhaDaLista(page, '#teamsContainer', nome)
+      await expect(linha.locator('.etiqueta')).toHaveText('Pendente')
+      await expect(linha.locator('.item-meta')).toContainText('Treinador')
     } finally {
       expect(await apagarPropostas(coord)).toBeNull()
       await coord.close()
