@@ -126,3 +126,43 @@ test.describe('Cabeçalho', () => {
     })
   }
 })
+
+// O ecrã de login não tem cabeçalho: o cartão tem de ficar centrado no fundo,
+// dentro da janela e sem scroll horizontal.
+function layoutDoLogin() {
+  const cartao = document.querySelector('#loginScreen .login-card').getBoundingClientRect()
+  return {
+    // Com isMobile, o Chromium alarga a janela de layout quando o conteúdo
+    // transborda: compara-se também com a largura do documento.
+    janela: window.innerWidth,
+    conteudo: document.documentElement.scrollWidth,
+    esquerda: cartao.left,
+    direita: window.innerWidth - cartao.right,
+  }
+}
+
+test.describe('Ecrã de login', () => {
+  test('cartão centrado e sem scroll horizontal', { tag: '@readonly' }, async ({ page }, testInfo) => {
+    const erros = vigiarConsola(page)
+    await page.goto('/')
+    await expect(page.locator('#loginScreen .login-card')).toBeVisible()
+
+    const larguras = [null]
+    if (testInfo.project.name === 'desktop') larguras.push(...LARGURAS_DESKTOP)
+    const alturaOriginal = page.viewportSize().height
+
+    for (const largura of larguras) {
+      if (largura) await page.setViewportSize({ width: largura, height: alturaOriginal })
+      const larguraAtual = page.viewportSize().width
+      const m = await page.evaluate(layoutDoLogin)
+      const contexto = `login a ${larguraAtual} px: ${JSON.stringify(m)}`
+      expect(m.janela, contexto).toBe(larguraAtual)
+      expect(m.conteudo, contexto).toBeLessThanOrEqual(larguraAtual)
+      expect(m.esquerda, contexto).toBeGreaterThanOrEqual(0)
+      expect(m.direita, contexto).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(m.esquerda - m.direita), contexto).toBeLessThanOrEqual(1)
+    }
+
+    expect(erros).toEqual([])
+  })
+})

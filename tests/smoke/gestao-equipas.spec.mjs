@@ -10,7 +10,7 @@
 // treinadores usa as contas e2e_treinador, e2e_coordenador e o perfil
 // e2e_treinador2 criado pelo seed.
 import { expect, test } from '@playwright/test'
-import { SEED, acoesDaLinha, clicarAcao, entrar, linhaDaLista, vigiarConsola } from './helpers.mjs'
+import { SEED, acoesDaLinha, clicarAcao, entrar, esperarRede, linhaDaLista, seguirRede, vigiarConsola } from './helpers.mjs'
 
 /** Abre o ecrã a partir do dashboard e espera pela lista. */
 async function abrirEquipas(page) {
@@ -225,6 +225,7 @@ test.describe('Equipas do coordenador', () => {
   test('aviso no dashboard: o coordenador vê-o e vai para Equipas; o treinador não', { tag: '@readonly' }, async ({ page }) => {
     // E2E Outra Equipa está ativa sem treinadores (seed): o aviso aparece sempre
     const erros = vigiarConsola(page)
+    seguirRede(page)
     await entrar(page, 'coordenador')
     const aviso = page.locator('#dashboardAviso')
     await expect(aviso).toBeVisible()
@@ -237,14 +238,15 @@ test.describe('Equipas do coordenador', () => {
 
     // Sair e entrar como treinador no mesmo separador: o aviso não fica
     // (sair só depois de o dashboard acabar de carregar, senão os pedidos em
-    // curso seguem sem sessão e dão 401)
+    // curso seguem sem sessão e dão 401; numa SPA o 'networkidle' não espera
+    // por eles, por isso usa-se esperarRede)
     await page.getByRole('button', { name: '← Voltar' }).first().click()
     await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
-    await page.waitForLoadState('networkidle')
+    await esperarRede(page)
     await page.getByRole('button', { name: 'Sair' }).click()
     await expect(page.locator('#loginScreen')).toBeVisible()
     await entrar(page, 'treinador', { navegar: false })
-    await page.waitForLoadState('networkidle')
+    await esperarRede(page)
     await expect(page.locator('#dashboardAviso')).toBeHidden()
     expect(erros).toEqual([])
   })

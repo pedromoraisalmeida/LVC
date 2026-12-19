@@ -180,6 +180,8 @@ h3 {
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
   width: 100%;
   max-width: 400px;
+  /* O .container ocupa a largura toda: centrar o cartão dentro dele. */
+  margin: 0 auto;
 }
 
 .logo-container {
@@ -1442,7 +1444,9 @@ tbody tr:first-child {
   /* LOGIN SCREEN */
   .login-card {
     padding: 20px;
-    margin: 20px;
+    /* Sem margem lateral: o .container já tem 20 px de padding, e com
+       width: 100% uma margem lateral fazia o cartão sair pela direita. */
+    margin: 20px auto;
   }
 
   .login-card h1 {
