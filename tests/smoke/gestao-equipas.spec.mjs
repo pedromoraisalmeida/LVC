@@ -116,7 +116,8 @@ test.describe('Equipas do coordenador', () => {
       await expect(c.locator('.team-estado')).toHaveText('Aprovada')
       await expect(c.locator('.team-badge')).toHaveText('Minis')
       await expect(c.locator('.equipa-treinadores')).toHaveText('Sem treinadores (0/2)')
-      await expect(c.locator('.equipa-falta')).toHaveCount(0)
+      // desde a 3.3 a aprovada também mostra os treinadores em falta
+      await expect(c.locator('.equipa-falta')).toHaveText('⚠️ Faltam 2 treinadores')
       await expect(c.locator('.equipa-descricao')).toHaveText('Criada pelos testes de fumo.')
 
       // Aprovada não aparece nos alertas (só as ativas com menos de 2 treinadores)
@@ -224,7 +225,9 @@ test.describe('Equipas do coordenador', () => {
     await entrar(page, 'coordenador')
     const aviso = page.locator('#dashboardAviso')
     await expect(aviso).toBeVisible()
-    await expect(page.locator('#dashboardAvisoTexto')).toHaveText(/^⚠️ \d+ equipas? ativas? precisa(m)? de treinador\.$/)
+    // desde a 3.3 o texto pode incluir equipas aprovadas sem os 2 treinadores
+    await expect(page.locator('#dashboardAvisoTexto')).toHaveText(/^⚠️ \d+ equipas? .*precisa(m)? de treinador/)
+    await expect(page.locator('#dashboardAvisoTexto')).toContainText(/ativa/)
     await aviso.getByRole('button', { name: 'Ver equipas' }).click()
     await expect(page.locator('#teamsManagementScreen')).toBeVisible()
     await expect(page.locator('#equipasAvisoTreinadores')).toContainText(SEED.outraEquipa.nome)

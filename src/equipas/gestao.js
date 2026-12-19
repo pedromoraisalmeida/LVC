@@ -2,6 +2,7 @@
 // por estado, lista com ou sem arquivadas, textos de confirmação e erros.
 // Funções puras, testadas em tests/unit/equipas-gestao.test.mjs.
 import { ordenarEquipas } from './estados.js'
+import { mensagemErroProposta } from './propostas.js'
 
 export const NOME_MAX = 80
 export const DESCRICAO_MAX = 500
@@ -28,23 +29,27 @@ export function validarEquipa(campos, codigosEscaloes) {
 }
 
 /**
- * Ações do coordenador numa equipa, pelo estado. Uma arquivada só se
- * desarquiva; as outras editam-se, mudam de treinadores (3.2) e arquivam-se
- * (aprovar propostas é a 3.3).
+ * Ações do coordenador numa equipa, pelo estado. Uma proposta pendente
+ * aprova-se ou recusa-se (3.3; recusar substitui arquivar); uma arquivada só se
+ * desarquiva; as outras editam-se, mudam de treinadores (3.2) e arquivam-se.
  */
 export function acoesEquipa(estado) {
+  if (estado === 'pendente') return ['aprovar', 'recusar', 'editar', 'treinadores']
   return estado === 'arquivada' ? ['desarquivar'] : ['editar', 'treinadores', 'arquivar']
 }
 
 /**
- * Equipas a mostrar: ordenadas por escalão e nome, com as arquivadas no fim e
- * só quando pedidas.
+ * Equipas a mostrar: as propostas pendentes primeiro (3.3), depois as outras
+ * não arquivadas, cada grupo por escalão e nome; as arquivadas no fim e só
+ * quando pedidas.
  */
 export function equipasVisiveis(equipas, mostrarArquivadas) {
   const ordenadas = ordenarEquipas(equipas)
-  const ativas = ordenadas.filter(e => e.estado !== 'arquivada')
-  if (!mostrarArquivadas) return ativas
-  return [...ativas, ...ordenadas.filter(e => e.estado === 'arquivada')]
+  const pendentes = ordenadas.filter(e => e.estado === 'pendente')
+  const outras = ordenadas.filter(e => e.estado !== 'pendente' && e.estado !== 'arquivada')
+  const visiveis = [...pendentes, ...outras]
+  if (!mostrarArquivadas) return visiveis
+  return [...visiveis, ...ordenadas.filter(e => e.estado === 'arquivada')]
 }
 
 /** Uma época aceita equipas novas enquanto não tiver acabado (datas 'AAAA-MM-DD'). */
@@ -73,6 +78,8 @@ export function textoConfirmarDesarquivar(nome) {
 /** Mensagem em português para um erro do Supabase ao gravar uma equipa. */
 export function mensagemErroEquipa(error) {
   const msg = String(error?.message ?? error ?? '')
+  const daProposta = mensagemErroProposta(error)
+  if (daProposta) return daProposta
   if (error?.code === '23505' || /teams_epoca_nome_key/.test(msg)) {
     return 'Já existe uma equipa com esse nome nesta época.'
   }

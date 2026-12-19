@@ -27,11 +27,13 @@ describe('rotuloListaTreinadores', () => {
 })
 
 describe('treinadoresEmFalta e rotuloFalta', () => {
-  it('só conta nas equipas ativas (A1)', () => {
-    expect(treinadoresEmFalta('ativa', 0)).toBe(2)
-    expect(treinadoresEmFalta('ativa', 1)).toBe(1)
-    expect(treinadoresEmFalta('ativa', 2)).toBe(0)
-    for (const estado of ['pendente', 'aprovada', 'arquivada']) {
+  it('conta nas equipas ativas (A1) e, desde a 3.3, nas aprovadas', () => {
+    for (const estado of ['ativa', 'aprovada']) {
+      expect(treinadoresEmFalta(estado, 0)).toBe(2)
+      expect(treinadoresEmFalta(estado, 1)).toBe(1)
+      expect(treinadoresEmFalta(estado, 2)).toBe(0)
+    }
+    for (const estado of ['pendente', 'arquivada']) {
       expect(treinadoresEmFalta(estado, 0)).toBe(0)
     }
   })
@@ -68,6 +70,14 @@ describe('avisos', () => {
     expect(textoAvisoDashboard(1)).toBe('⚠️ 1 equipa ativa precisa de treinador.')
     expect(textoAvisoDashboard(3)).toBe('⚠️ 3 equipas ativas precisam de treinador.')
     expect(textoAvisoDashboard(0)).toBeNull()
+  })
+
+  it('dashboard com equipas aprovadas sem os 2 treinadores (3.3)', () => {
+    expect(textoAvisoDashboard(0, 0)).toBeNull()
+    expect(textoAvisoDashboard(0, 1)).toBe('⚠️ 1 equipa aprovada precisa de treinador para ficar ativa.')
+    expect(textoAvisoDashboard(0, 2)).toBe('⚠️ 2 equipas aprovadas precisam de treinador para ficar ativas.')
+    expect(textoAvisoDashboard(1, 1)).toBe('⚠️ 2 equipas precisam de treinador: 1 ativa e 1 aprovada.')
+    expect(textoAvisoDashboard(2, 3)).toBe('⚠️ 5 equipas precisam de treinador: 2 ativas e 3 aprovadas.')
   })
 })
 

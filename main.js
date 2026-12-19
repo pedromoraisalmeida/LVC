@@ -5,9 +5,9 @@ import { supabaseClient } from './src/supabase.js'
 import { calculatePeriodDates } from './src/relatorio/periodos.js'
 import { escapeHtml, jsArg } from './src/ui/escape.js'
 import {
-  adicionarTreinador, alertasDaEpoca, carregarEquipasEpocaAtual, criarEquipa, editarEquipa, epocaAtual,
-  equipasDaEpoca, listarContasTreinador, listarEpocas, listarEscaloes, mudarEstadoEquipa, retirarTreinador,
-  treinadoresEpocaAtual,
+  adicionarTreinador, alertasDaEpoca, aprovarProposta, carregarEquipasEpocaAtual, criarEquipa, editarEquipa,
+  epocaAtual, equipasDaEpoca, equipasPorAtender, listarContasTreinador, listarEpocas, listarEscaloes,
+  minhasPropostas, mudarEstadoEquipa, proporEquipa, recusarProposta, retirarTreinador, treinadoresEpocaAtual,
 } from './src/equipas/consultas.js'
 import { papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
 import {
@@ -19,6 +19,11 @@ import {
   rotuloFalta, rotuloListaTreinadores, textoAvisoDashboard, textoAvisoEquipas, textoConfirmarRetirar,
   textoDepoisDeAdicionar, treinadoresEmFalta,
 } from './src/equipas/treinadores.js'
+import {
+  ESCOLHER_DEPOIS, MOTIVO_MAX, epocaPorOmissao, epocasParaProposta, propostasParaMostrar, resumoParaCoordenador,
+  rotuloProposta, rotuloRecusa, textoAvisoAprovadas, textoAvisoPropostas, textoAvisoPropostasEpoca,
+  textoAvisoRecusa, textoDepoisDeAprovar, validarMotivo, validarSegundoTreinador,
+} from './src/equipas/propostas.js'
 import { atletasDoEvento, descricaoInscricao } from './src/atletas/inscricoes.js'
 import {
   PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, outroPapel,
@@ -92,6 +97,8 @@ window.handleAuth = async function(e) {
 window.handleLogout = async function() {
   try {
     await supabaseClient.auth.signOut()
+    // O formulário de equipa fica fora dos ecrãs (3.3): fecha-se à parte
+    closeTeamForm()
     currentUser = null
     userTeams = []
     selectedTeam = null
@@ -127,13 +134,24 @@ async function showDashboard() {
   const botaoEquipas = document.getElementById('teamsMgmtBtn')
   botaoEquipas.style.display = 'none'
   document.getElementById('dashboardAviso').style.display = 'none'
+  document.getElementById('dashboardAvisoTreinadores').style.display = 'none'
+  document.getElementById('dashboardAvisoPropostas').style.display = 'none'
+  document.getElementById('proporEquipaBtn').style.display = 'none'
+  document.getElementById('minhasPropostas').style.display = 'none'
+  mostrarMensagemDashboard('')
   const pedidoAviso = ++avisoDashboardPedido
 
   // Carregar equipas
   await loadUserTeams()
 
+  const papel = await meuPapel()
+  if (papel === 'treinador' && pedidoAviso === avisoDashboardPedido) {
+    document.getElementById('proporEquipaBtn').style.display = ''
+    loadMinhasPropostas(pedidoAviso)
+  }
+
   // Adicionar botão de gestão se for super_admin ou coordenador
-  if (PAPEIS_GESTAO.includes(await meuPapel())) {
+  if (PAPEIS_GESTAO.includes(papel)) {
     botaoEquipas.style.display = ''
     loadDashboardAviso(pedidoAviso)
     if (!document.getElementById('managementBtn')) {
@@ -189,6 +207,8 @@ async function showAttendance(eventId) {
   await loadAttendance(eventId)
 }
 
+let epocaDoDashboard = null // época atual mostrada no dashboard
+
 // Carregar as equipas da época atual (tarefa 2.2). O RLS decide quais: o
 // treinador vê as que treina e as que propôs; coordenador e super_admin todas.
 async function loadUserTeams() {
@@ -222,20 +242,28 @@ async function loadUserTeams() {
     }
 
     titulo.textContent = `Equipas · Época ${epoca.nome}`
+    epocaDoDashboard = epoca
 
     if (userTeams.length === 0) {
-      teamsContainer.innerHTML = `<p class="loading">Nenhuma equipa na época ${escapeHtml(epoca.nome)}</p>`
+      teamsContainer.innerHTML = `<p class="loading">Nenhuma equipa na época ${escapeHtml(epoca.nome)}${
+        perfil.role === 'treinador' ? '. Usa «Propor equipa» para propor uma.' : ''}</p>`
       return
     }
 
+    // A proposta pendente do próprio treinador edita-se daqui (3.3)
+    const minhaPendente = (t) => t.estado === 'pendente' && t.propostaPor === user.id
     teamsContainer.innerHTML = userTeams.map(ut => `
-      <div class="team-card">
+      <div class="team-card" data-team-id="${escapeHtml(ut.team_id)}">
         <h3>${escapeHtml(ut.team.nome)}</h3>
         <span class="team-badge">${escapeHtml(ut.team.escalaoNome)}</span>
         <span class="team-estado ${escapeHtml(ut.team.estado)}">${escapeHtml(rotuloEstado(ut.team.estado))}</span>
         <div class="team-info">
           <div><strong>Papel:</strong> ${escapeHtml(ut.role)}</div>
+          ${minhaPendente(ut.team) ? '<div class="proposta-nota">À espera da aprovação do coordenador.</div>' : ''}
         </div>
+        ${minhaPendente(ut.team)
+          ? `<button type="button" class="btn-edit btn-editar-proposta" onclick="editProposal(${jsArg(ut.team_id)})">Editar proposta</button>`
+          : ''}
         <button class="btn-select" onclick="showCalendar(${jsArg(ut.team_id)})">Ver Eventos</button>
       </div>
     `).join('')
@@ -864,13 +892,18 @@ const gestaoEquipas = {
   escaloes: [],
   equipas: [],
   alertas: [], // teams_alertas da época escolhida (3.2)
+  porAtender: [], // pendentes e aprovadas das épocas não acabadas (3.3)
+  modo: 'gestao', // formulário de equipa: 'gestao' (ecrã Equipas) ou 'proposta' (dashboard, 3.3)
   editarId: null,
+  aprovarId: null, // equipa aberta na janela "Aprovar proposta" (3.3)
+  recusarId: null, // equipa aberta na janela "Recusar proposta" (3.3)
   treinadoresId: null, // equipa aberta na janela "Treinadores" (3.2)
   contas: [], // contas que podem treinar, lidas ao abrir a janela
   pedido: 0, // descarta respostas de uma época que entretanto deixou de estar escolhida
 }
 
-async function showTeamsManagement() {
+// epocaId (opcional, 3.3): época a mostrar; por omissão, a atual.
+async function showTeamsManagement(epocaId) {
   if (!PAPEIS_GESTAO.includes(await meuPapel())) {
     await showDashboard()
     return
@@ -878,6 +911,8 @@ async function showTeamsManagement() {
   showScreen('teamsManagementScreen')
   closeTeamForm()
   closeCoachesForm()
+  closeApproveForm()
+  closeRejectForm()
   const container = document.getElementById('equipasListContainer')
   container.innerHTML = '<p class="loading">Carregando equipas...</p>'
   try {
@@ -892,17 +927,22 @@ async function showTeamsManagement() {
     select.innerHTML = epocas.map(e =>
       `<option value="${escapeHtml(e.id)}">${escapeHtml(e.nome)}${e.atual ? ' (atual)' : ''}</option>`
     ).join('')
-    select.value = (epocas.find(e => e.atual) ?? epocas[0])?.id ?? ''
+    const pedida = typeof epocaId === 'string' ? epocas.find(e => e.id === epocaId) : null
+    select.value = (pedida ?? epocas.find(e => e.atual) ?? epocas[0])?.id ?? ''
 
-    document.getElementById('teamFormEscalao').innerHTML =
-      '<option value="">Escolhe o escalão</option>' +
-      escaloes.map(e => `<option value="${escapeHtml(e.codigo)}">${escapeHtml(e.nome)}</option>`).join('')
+    preencherEscaloes(escaloes)
   } catch (error) {
     console.error('❌ Erro ao carregar épocas e escalões:', error.message)
     container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
     return
   }
   await loadTeamsManagement()
+}
+
+function preencherEscaloes(escaloes) {
+  document.getElementById('teamFormEscalao').innerHTML =
+    '<option value="">Escolhe o escalão</option>' +
+    escaloes.map(e => `<option value="${escapeHtml(e.codigo)}">${escapeHtml(e.nome)}</option>`).join('')
 }
 
 // Carrega as equipas da época escolhida. aviso: mensagem opcional por cima.
@@ -918,19 +958,22 @@ async function loadTeamsManagement(aviso) {
   if (!epoca) {
     gestaoEquipas.equipas = []
     gestaoEquipas.alertas = []
+    gestaoEquipas.porAtender = []
     container.innerHTML = '<p class="loading">Não há épocas definidas</p>'
     return
   }
 
   container.innerHTML = '<p class="loading">Carregando equipas...</p>'
   try {
-    const [equipas, alertas] = await Promise.all([
+    const [equipas, alertas, porAtender] = await Promise.all([
       equipasDaEpoca(supabaseClient, epoca.id),
       alertasDaEpoca(supabaseClient, epoca.id),
+      equipasPorAtender(supabaseClient, hojeLocal()),
     ])
     if (pedido !== gestaoEquipas.pedido) return
     gestaoEquipas.equipas = equipas
     gestaoEquipas.alertas = alertas
+    gestaoEquipas.porAtender = porAtender
     renderTeamsManagement(aviso)
   } catch (error) {
     if (pedido !== gestaoEquipas.pedido) return
@@ -947,6 +990,8 @@ function renderTeamsManagement(aviso) {
   const nArquivadas = todas.filter(e => e.estado === 'arquivada').length
 
   const botao = (acao, e) => ({
+    aprovar: `<button class="btn-primary" onclick="showApproveForm(${jsArg(e.id)})">Aprovar</button>`,
+    recusar: `<button class="btn-delete" onclick="showRejectForm(${jsArg(e.id)})">Recusar</button>`,
     editar: `<button class="btn-edit" onclick="editTeam(${jsArg(e.id)})">Editar</button>`,
     treinadores: `<button class="btn-edit" onclick="showCoachesForm(${jsArg(e.id)})">Treinadores</button>`,
     arquivar: `<button class="btn-delete" onclick="archiveTeam(${jsArg(e.id)})">Arquivar</button>`,
@@ -961,6 +1006,22 @@ function renderTeamsManagement(aviso) {
   const avisoTreinadores = textoAvisoEquipas(gestaoEquipas.alertas)
   if (avisoTreinadores) {
     html += `<p class="aviso-treinadores" id="equipasAvisoTreinadores">${escapeHtml(avisoTreinadores)}</p>`
+  }
+
+  // Equipas aprovadas com menos de 2 treinadores (3.3): só passam a ativas com 2
+  const avisoAprovadas = textoAvisoAprovadas(todas)
+  if (avisoAprovadas) {
+    html += `<p class="aviso-treinadores" id="equipasAvisoAprovadas">${escapeHtml(avisoAprovadas)}</p>`
+  }
+
+  // Propostas por aprovar nesta época e noutras (3.3)
+  const epocaId = document.getElementById('equipasEpoca').value
+  const pendentesAqui = todas.filter(e => e.estado === 'pendente').map(e => e.nome)
+  const pendentesOutras = gestaoEquipas.porAtender
+    .filter(e => e.estado === 'pendente' && e.epoca_id !== epocaId).length
+  const avisoPropostas = textoAvisoPropostasEpoca(pendentesAqui, pendentesOutras)
+  if (avisoPropostas) {
+    html += `<p class="aviso-propostas" id="equipasAvisoPropostas">${escapeHtml(avisoPropostas)}</p>`
   }
 
   if (lista.length === 0) {
@@ -978,6 +1039,9 @@ function renderTeamsManagement(aviso) {
           ${rotuloFalta(treinadoresEmFalta(e.estado, e.nTreinadores))
             ? `<div class="equipa-falta">${escapeHtml(rotuloFalta(treinadoresEmFalta(e.estado, e.nTreinadores)))}</div>`
             : ''}
+          ${e.estado === 'pendente'
+            ? `<div class="equipa-proposta">${escapeHtml(rotuloProposta(e.proponenteNome, e.criadoEm))}</div>`
+            : ''}
           ${e.descricao ? `<div class="equipa-descricao">${escapeHtml(e.descricao)}</div>` : ''}
         </div>
         <div class="event-actions">${acoesEquipa(e.estado).map(a => botao(a, e)).join('')}</div>
@@ -993,10 +1057,34 @@ function renderTeamsManagement(aviso) {
   container.innerHTML = html
 }
 
-function abrirFormEquipa(titulo, equipa) {
-  const epoca = gestaoEquipas.epocas.find(e => e.id === document.getElementById('equipasEpoca').value)
+// opcoes (3.3, formulário de proposta): epocas e epocaId para escolher a época
+// (com uma só, fica como texto); textoEpoca em vez da época do ecrã Equipas;
+// nota por baixo do título.
+function abrirFormEquipa(titulo, equipa, opcoes = {}) {
+  const textoEpoca = document.getElementById('teamFormEpoca')
+  const grupoEpoca = document.getElementById('teamFormEpocaGrupo')
+  const nota = document.getElementById('teamFormNota')
+  const epocas = opcoes.epocas ?? []
+  grupoEpoca.style.display = epocas.length > 1 ? '' : 'none'
+  if (epocas.length > 0) {
+    const select = document.getElementById('teamFormEpocaSelect')
+    select.innerHTML = epocas.map(e =>
+      `<option value="${escapeHtml(e.id)}">${escapeHtml(e.nome)}${e.atual ? ' (atual)' : ''}</option>`
+    ).join('')
+    select.value = opcoes.epocaId ?? epocas[0].id
+    textoEpoca.textContent = epocas.length === 1 ? `Época ${epocas[0].nome}` : ''
+  } else if (opcoes.textoEpoca !== undefined) {
+    textoEpoca.textContent = opcoes.textoEpoca
+  } else {
+    const epoca = gestaoEquipas.epocas.find(e => e.id === document.getElementById('equipasEpoca').value)
+    textoEpoca.textContent = epoca ? `Época ${epoca.nome}` : ''
+  }
+  textoEpoca.style.display = textoEpoca.textContent ? '' : 'none'
+  nota.textContent = opcoes.nota ?? ''
+  nota.style.display = opcoes.nota ? '' : 'none'
   document.getElementById('teamFormTitle').textContent = titulo
-  document.getElementById('teamFormEpoca').textContent = epoca ? `Época ${epoca.nome}` : ''
+  document.getElementById('teamFormGuardar').textContent =
+    gestaoEquipas.modo === 'proposta' && !gestaoEquipas.editarId ? 'Propor' : 'Guardar'
   document.getElementById('teamFormNome').value = equipa?.nome ?? ''
   document.getElementById('teamFormEscalao').value = equipa?.escalao ?? ''
   document.getElementById('teamFormDescricao').value = equipa?.descricao ?? ''
@@ -1009,6 +1097,7 @@ function abrirFormEquipa(titulo, equipa) {
 }
 
 function showCreateTeamForm() {
+  gestaoEquipas.modo = 'gestao'
   gestaoEquipas.editarId = null
   abrirFormEquipa('Nova Equipa', null)
 }
@@ -1016,6 +1105,7 @@ function showCreateTeamForm() {
 function editTeam(teamId) {
   const equipa = gestaoEquipas.equipas.find(e => e.id === teamId)
   if (!equipa) return
+  gestaoEquipas.modo = 'gestao'
   gestaoEquipas.editarId = teamId
   abrirFormEquipa('Editar Equipa', equipa)
 }
@@ -1046,6 +1136,11 @@ async function saveTeam(ev) {
 
   guardar.disabled = true
   erro.style.display = 'none'
+  if (gestaoEquipas.modo === 'proposta') {
+    await guardarProposta(v.valores, mostrarErro)
+    guardar.disabled = false
+    return
+  }
   try {
     let aviso
     if (gestaoEquipas.editarId) {
@@ -1063,6 +1158,27 @@ async function saveTeam(ev) {
     mostrarErro(mensagemErroEquipa(error))
   } finally {
     guardar.disabled = false
+  }
+}
+
+// Proposta do treinador (3.3): nova ou edição de uma pendente
+async function guardarProposta(valores, mostrarErro) {
+  try {
+    let aviso
+    if (gestaoEquipas.editarId) {
+      await editarEquipa(supabaseClient, gestaoEquipas.editarId, valores)
+      aviso = `Proposta ${valores.nome} guardada.`
+    } else {
+      const epocaId = document.getElementById('teamFormEpocaSelect').value
+      await proporEquipa(supabaseClient, epocaId, valores)
+      aviso = `Proposta ${valores.nome} enviada: fica pendente até o coordenador a aprovar.`
+    }
+    closeTeamForm()
+    await showDashboard()
+    mostrarMensagemDashboard(aviso)
+  } catch (error) {
+    console.warn('Erro ao guardar a proposta:', error.message)
+    mostrarErro(mensagemErroEquipa(error))
   }
 }
 
@@ -1085,6 +1201,155 @@ async function unarchiveTeam(teamId) {
     await loadTeamsManagement(`Equipa ${equipa.nome} desarquivada (${rotuloEstado(estado)}).`)
   } catch (error) {
     alert(`❌ ${mensagemErroEquipa(error)}`)
+  }
+}
+
+// ============= APROVAR E RECUSAR PROPOSTAS (tarefa 3.3) =============
+// Aprovar: o coordenador escolhe o 2.º treinador (A2) ou "Escolher depois"; a
+// equipa com 2 treinadores passa logo a ativa (trigger). Recusar: arquivar com
+// motivo obrigatório, que o treinador vê no dashboard.
+
+function mostrarErroJanela(id, texto) {
+  const el = document.getElementById(id)
+  el.textContent = texto ? `❌ ${texto}` : ''
+  el.style.display = texto ? 'block' : 'none'
+}
+
+async function showApproveForm(teamId) {
+  const equipa = gestaoEquipas.equipas.find(e => e.id === teamId)
+  if (!equipa || equipa.estado !== 'pendente') return
+  gestaoEquipas.aprovarId = teamId
+  mostrarErroJanela('approveFormErro', '')
+  document.getElementById('approveFormTitle').textContent = `Aprovar ${equipa.nome}`
+  document.getElementById('approveBody').innerHTML = '<p class="loading">Carregando...</p>'
+  document.getElementById('approveFormBtn').disabled = true
+  document.getElementById('approveFormContainer').style.display = 'flex'
+  try {
+    gestaoEquipas.contas = await listarContasTreinador(supabaseClient)
+    if (gestaoEquipas.aprovarId !== teamId) return
+    renderApproveForm(equipa)
+  } catch (error) {
+    console.error('❌ Erro ao carregar as contas:', error.message)
+    document.getElementById('approveBody').innerHTML = ''
+    mostrarErroJanela('approveFormErro', mensagemErroTreinador(error))
+  }
+}
+
+function renderApproveForm(equipa) {
+  const epoca = gestaoEquipas.epocas.find(e => e.id === document.getElementById('equipasEpoca').value)
+  const n = equipa.treinadores.length
+  let html = `
+    <p class="form-nota" id="approveInfo">
+      ${escapeHtml(rotuloProposta(equipa.proponenteNome, equipa.criadoEm))}${epoca ? ` · Época ${escapeHtml(epoca.nome)}` : ''}
+    </p>
+    <p class="form-nota">${escapeHtml(rotuloListaTreinadores(equipa.treinadores))}</p>
+  `
+  if (n >= 2) {
+    html += '<p class="form-nota" id="approveCheia">Já tem 2 treinadores: fica ativa ao aprovar.</p>'
+  } else {
+    const candidatos = candidatosTreinador(
+      gestaoEquipas.contas,
+      equipa.treinadores.map(t => t.id),
+      contarEquipasPorConta(gestaoEquipas.equipas),
+    )
+    html += `
+      <div class="form-group">
+        <label for="approveTreinador">${n === 0 ? 'Treinador' : '2.º treinador'}</label>
+        <select id="approveTreinador">
+          <option value="">Escolhe a conta</option>
+          ${candidatos.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.rotulo)}</option>`).join('')}
+          <option value="${ESCOLHER_DEPOIS}">Escolher depois (fica aprovada, não ativa)</option>
+        </select>
+      </div>
+    `
+  }
+  document.getElementById('approveBody').innerHTML = html
+  document.getElementById('approveFormBtn').disabled = false
+}
+
+function closeApproveForm() {
+  document.getElementById('approveFormContainer').style.display = 'none'
+  gestaoEquipas.aprovarId = null
+}
+
+async function approveTeam(ev) {
+  ev.preventDefault()
+  const equipa = gestaoEquipas.equipas.find(e => e.id === gestaoEquipas.aprovarId)
+  if (!equipa) return
+  const select = document.getElementById('approveTreinador')
+  const escolha = select ? validarSegundoTreinador(select.value) : { ok: true, userId: null }
+  if (!escolha.ok) {
+    mostrarErroJanela('approveFormErro', escolha.erro)
+    return
+  }
+  const botao = document.getElementById('approveFormBtn')
+  botao.disabled = true
+  mostrarErroJanela('approveFormErro', '')
+  try {
+    const estado = await aprovarProposta(supabaseClient, equipa.id, escolha.userId)
+    const nTreinadores = equipa.treinadores.length + (escolha.userId ? 1 : 0)
+    closeApproveForm()
+    await loadTeamsManagement(textoDepoisDeAprovar(equipa.nome, estado, nTreinadores))
+  } catch (error) {
+    console.warn('Erro ao aprovar a proposta:', error.message)
+    const texto = /treinador/i.test(error?.message ?? '') ? mensagemErroTreinador(error) : mensagemErroEquipa(error)
+    // A proposta pode ter mudado (outro pedido, ou o treinador juntou-se e a
+    // aprovação falhou): recarrega e volta a desenhar a janela
+    const teamId = equipa.id
+    await loadTeamsManagement()
+    const atual = gestaoEquipas.equipas.find(e => e.id === teamId)
+    if (gestaoEquipas.aprovarId !== teamId) return
+    if (atual?.estado === 'pendente') {
+      renderApproveForm(atual)
+    } else {
+      closeApproveForm()
+      await loadTeamsManagement()
+    }
+    mostrarErroJanela('approveFormErro', texto)
+    botao.disabled = false
+  }
+}
+
+function showRejectForm(teamId) {
+  const equipa = gestaoEquipas.equipas.find(e => e.id === teamId)
+  if (!equipa || equipa.estado !== 'pendente') return
+  gestaoEquipas.recusarId = teamId
+  mostrarErroJanela('rejectFormErro', '')
+  document.getElementById('rejectFormTitle').textContent = `Recusar ${equipa.nome}`
+  document.getElementById('rejectFormNota').textContent = textoAvisoRecusa(equipa.nome)
+  const motivo = document.getElementById('rejectMotivo')
+  motivo.value = ''
+  motivo.maxLength = MOTIVO_MAX
+  document.getElementById('rejectFormBtn').disabled = false
+  document.getElementById('rejectFormContainer').style.display = 'flex'
+  motivo.focus()
+}
+
+function closeRejectForm() {
+  document.getElementById('rejectFormContainer').style.display = 'none'
+  gestaoEquipas.recusarId = null
+}
+
+async function rejectTeam(ev) {
+  ev.preventDefault()
+  const equipa = gestaoEquipas.equipas.find(e => e.id === gestaoEquipas.recusarId)
+  if (!equipa) return
+  const v = validarMotivo(document.getElementById('rejectMotivo').value)
+  if (!v.ok) {
+    mostrarErroJanela('rejectFormErro', v.erro)
+    return
+  }
+  const botao = document.getElementById('rejectFormBtn')
+  botao.disabled = true
+  mostrarErroJanela('rejectFormErro', '')
+  try {
+    await recusarProposta(supabaseClient, equipa.id, v.valor)
+    closeRejectForm()
+    await loadTeamsManagement(`Proposta ${equipa.nome} recusada.`)
+  } catch (error) {
+    console.warn('Erro ao recusar a proposta:', error.message)
+    mostrarErroJanela('rejectFormErro', mensagemErroEquipa(error))
+    botao.disabled = false
   }
 }
 
@@ -1225,24 +1490,151 @@ async function removeCoach(userId) {
   }
 }
 
-// Aviso no dashboard do coordenador e do super_admin: equipas ativas da época
-// atual com menos de 2 treinadores, com ligação para o ecrã Equipas.
+// Aviso no dashboard do coordenador e do super_admin (3.2, 3.3): equipas da
+// época atual ativas (teams_alertas) ou aprovadas com menos de 2 treinadores,
+// com ligação para o ecrã Equipas; e propostas de equipa por aprovar (épocas
+// que ainda não acabaram), com ligação para a época da mais antiga.
 // pedido: descarta a resposta se o dashboard entretanto voltou a ser mostrado
 // (ex.: logout e login de outra conta no mesmo separador).
 let avisoDashboardPedido = 0
+let epocaDasPropostas = null
 async function loadDashboardAviso(pedido) {
   const caixa = document.getElementById('dashboardAviso')
   try {
     const epoca = await epocaAtual(supabaseClient)
-    const alertas = epoca ? await alertasDaEpoca(supabaseClient, epoca.id) : []
-    const texto = textoAvisoDashboard(alertas.length)
-    if (!texto || pedido !== avisoDashboardPedido) return
-    document.getElementById('dashboardAvisoTexto').textContent = texto
-    caixa.style.display = ''
+    const [alertas, porAtender] = await Promise.all([
+      epoca ? alertasDaEpoca(supabaseClient, epoca.id) : [],
+      equipasPorAtender(supabaseClient, hojeLocal()),
+    ])
+    if (pedido !== avisoDashboardPedido) return
+    const resumo = resumoParaCoordenador(porAtender, epoca?.id)
+    const textoTreinadores = textoAvisoDashboard(alertas.length, resumo.aprovadasSemTreinadores.length)
+    const textoPropostas = textoAvisoPropostas(resumo.pendentes.length)
+    epocaDasPropostas = resumo.epocaPropostas
+
+    const linha = (id, idTexto, texto) => {
+      document.getElementById(idTexto).textContent = texto ?? ''
+      document.getElementById(id).style.display = texto ? '' : 'none'
+    }
+    linha('dashboardAvisoTreinadores', 'dashboardAvisoTexto', textoTreinadores)
+    linha('dashboardAvisoPropostas', 'dashboardAvisoPropostasTexto', textoPropostas)
+    caixa.style.display = textoTreinadores || textoPropostas ? '' : 'none'
   } catch (error) {
     // O aviso é acessório: um erro aqui não impede o dashboard
-    console.warn('Aviso de treinadores indisponível:', error.message)
+    console.warn('Aviso de treinadores e propostas indisponível:', error.message)
   }
+}
+
+// "Ver propostas": o ecrã Equipas na época da proposta mais antiga
+async function showProposals() {
+  await showTeamsManagement(epocaDasPropostas)
+}
+
+// ============= PROPOSTAS DO TREINADOR (tarefa 3.3) =============
+// O treinador propõe equipas para a época atual ou futuras (o trigger força
+// 'pendente' e associa-o como treinador), edita-as enquanto pendentes e vê as
+// recusadas, com o motivo, na secção "As minhas propostas".
+
+const propostas = {
+  lista: [], // minhasPropostas (pendentes e arquivadas de épocas não acabadas)
+  epocas: [], // épocas para as quais pode propor
+}
+
+async function loadMinhasPropostas(pedido) {
+  const seccao = document.getElementById('minhasPropostas')
+  const lista = document.getElementById('minhasPropostasLista')
+  try {
+    if (!currentUser) return
+    const [todas, epoca] = await Promise.all([
+      minhasPropostas(supabaseClient, currentUser.id, hojeLocal()),
+      epocaAtual(supabaseClient),
+    ])
+    if (pedido !== avisoDashboardPedido) return
+    propostas.lista = todas
+    const mostrar = propostasParaMostrar(todas, epoca?.id)
+    if (mostrar.length === 0) {
+      seccao.style.display = 'none'
+      return
+    }
+    lista.innerHTML = mostrar.map(p => {
+      const recusada = p.estado === 'arquivada'
+      return `
+        <div class="team-card proposta-card${recusada ? ' recusada' : ''}" data-team-id="${escapeHtml(p.id)}">
+          <h3>${escapeHtml(p.nome)}</h3>
+          <span class="team-badge">${escapeHtml(p.escalaoNome)}</span>
+          <span class="team-estado ${recusada ? 'recusada' : 'pendente'}">${recusada ? 'Recusada' : 'Pendente'}</span>
+          <div class="team-info">
+            <div>Época ${escapeHtml(p.epocaNome)}</div>
+            ${recusada
+              ? `<div class="proposta-recusa">${escapeHtml(rotuloRecusa(p.recusada_em, p.motivo_recusa))}</div>`
+              : '<div class="proposta-nota">À espera da aprovação do coordenador.</div>'}
+          </div>
+          ${recusada ? '' : `<button type="button" class="btn-edit btn-editar-proposta" onclick="editProposal(${jsArg(p.id)})">Editar proposta</button>`}
+        </div>
+      `
+    }).join('')
+    seccao.style.display = ''
+  } catch (error) {
+    console.warn('Propostas indisponíveis:', error.message)
+  }
+}
+
+function mostrarMensagemDashboard(texto) {
+  const el = document.getElementById('dashboardMensagem')
+  el.textContent = texto ?? ''
+  el.style.display = texto ? '' : 'none'
+}
+
+// Lê épocas e escalões para o formulário de proposta
+async function prepararFormProposta() {
+  const [epocas, escaloes] = await Promise.all([
+    listarEpocas(supabaseClient),
+    listarEscaloes(supabaseClient),
+  ])
+  propostas.epocas = epocasParaProposta(epocas, hojeLocal())
+  gestaoEquipas.escaloes = escaloes
+  preencherEscaloes(escaloes)
+}
+
+async function showProposeTeamForm() {
+  mostrarMensagemDashboard('')
+  try {
+    await prepararFormProposta()
+  } catch (error) {
+    alert(`❌ ${mensagemErroEquipa(error)}`)
+    return
+  }
+  if (propostas.epocas.length === 0) {
+    alert('Não há épocas abertas a propostas (a atual ou futuras). Fala com o coordenador.')
+    return
+  }
+  gestaoEquipas.modo = 'proposta'
+  gestaoEquipas.editarId = null
+  abrirFormEquipa('Propor equipa', null, {
+    epocas: propostas.epocas,
+    epocaId: epocaPorOmissao(propostas.epocas)?.id,
+    nota: 'A proposta fica pendente até o coordenador a aprovar. Ficas associado como treinador.',
+  })
+}
+
+async function editProposal(teamId) {
+  mostrarMensagemDashboard('')
+  const daLista = propostas.lista.find(p => p.id === teamId)
+  const doCartao = userTeams.find(t => t.team_id === teamId)?.team
+  const equipa = daLista ?? doCartao
+  if (!equipa) return
+  try {
+    await prepararFormProposta()
+  } catch (error) {
+    alert(`❌ ${mensagemErroEquipa(error)}`)
+    return
+  }
+  gestaoEquipas.modo = 'proposta'
+  gestaoEquipas.editarId = teamId
+  abrirFormEquipa('Editar proposta', equipa, {
+    textoEpoca: daLista ? `Época ${daLista.epocaNome}` : epocaDoDashboard ? `Época ${epocaDoDashboard.nome}` : '',
+    nota: 'Podes editar a proposta enquanto estiver pendente.',
+  })
 }
 
 // ============= GERENCIAR EVENTOS =============
@@ -1767,13 +2159,17 @@ Object.assign(window, {
   addCoach,
   alterarPapel,
   archiveTeam,
+  approveTeam,
+  closeApproveForm,
   closeCoachesForm,
+  closeRejectForm,
   closeTeamForm,
   copiarPassword,
   createUser,
   deleteEvent,
   desativarUtilizador,
   editEvent,
+  editProposal,
   editTeam,
   goToCalendar,
   goToDashboard,
@@ -1781,18 +2177,23 @@ Object.assign(window, {
   loadTeamsManagement,
   loadUsersList,
   reativarUtilizador,
+  rejectTeam,
   removeCoach,
   renderTeamsManagement,
   reporPassword,
   saveEvent,
   saveTeam,
   showAttendance,
+  showApproveForm,
   showAttendanceReport,
   showCalendar,
   showCoachesForm,
   showCreateTeamForm,
   showCreateUserForm,
   showEventManagement,
+  showProposals,
+  showProposeTeamForm,
+  showRejectForm,
   showTeamsManagement,
   unarchiveTeam,
   updateAttendance,
