@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ordenarEquipas, papelNaEquipa, rotuloEstado } from '../../src/equipas/estados.js'
+import { etiquetaEstado, ordenarEquipas, papelNaEquipa, rotuloEstado } from '../../src/equipas/estados.js'
 
 describe('rotuloEstado', () => {
   it('dá o rótulo dos 4 estados', () => {
@@ -49,5 +49,12 @@ describe('ordenarEquipas', () => {
     // Por código Unicode, "Á" viria depois de "Z".
     const lista = [{ nome: 'Zeta', escalaoOrdem: 1 }, { nome: 'Águias', escalaoOrdem: 1 }]
     expect(ordenarEquipas(lista).map(e => e.nome)).toEqual(['Águias', 'Zeta'])
+  })
+})
+
+describe('etiquetaEstado', () => {
+  it('rótulo e classe do estado, para as listas compactas', () => {
+    expect(etiquetaEstado('pendente')).toEqual({ texto: 'Pendente', classe: 'estado-pendente' })
+    expect(etiquetaEstado('ativa')).toEqual({ texto: 'Ativa', classe: 'estado-ativa' })
   })
 })

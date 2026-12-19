@@ -4,19 +4,20 @@
 import { supabaseClient } from './src/supabase.js'
 import { calculatePeriodDates } from './src/relatorio/periodos.js'
 import { escapeHtml, jsArg } from './src/ui/escape.js'
+import { aplicarPesquisas, instalarListas, linhaLista, listaHtml } from './src/ui/lista.js'
 import {
   adicionarTreinador, alertasDaEpoca, aprovarProposta, carregarEquipasEpocaAtual, criarEquipa, editarEquipa,
   epocaAtual, equipasDaEpoca, equipasPorAtender, listarContasTreinador, listarEpocas, listarEscaloes,
   minhasPropostas, mudarEstadoEquipa, proporEquipa, recusarProposta, retirarTreinador, treinadoresEpocaAtual,
 } from './src/equipas/consultas.js'
-import { papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
+import { etiquetaEstado, papelNaEquipa, rotuloEstado } from './src/equipas/estados.js'
 import {
   acoesEquipa, epocaAceitaEquipas, equipasVisiveis, hojeLocal, mensagemErroEquipa,
   textoConfirmarArquivar, textoConfirmarDesarquivar, validarEquipa,
 } from './src/equipas/gestao.js'
 import {
   candidatosTreinador, contarEquipasPorConta, mensagemErroTreinador, podeGerirTreinadores,
-  rotuloFalta, rotuloListaTreinadores, textoAvisoDashboard, textoAvisoEquipas, textoConfirmarRetirar,
+  rotuloFalta, rotuloListaTreinadores, rotuloTreinadoresCurto, textoAvisoDashboard, textoAvisoEquipas, textoConfirmarRetirar,
   textoDepoisDeAdicionar, treinadoresEmFalta,
 } from './src/equipas/treinadores.js'
 import {
@@ -26,8 +27,8 @@ import {
 } from './src/equipas/propostas.js'
 import { atletasDoEvento, descricaoInscricao } from './src/atletas/inscricoes.js'
 import {
-  PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, outroPapel,
-  papeisGeriveis,
+  PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, ordenarContas,
+  outroPapel, papeisGeriveis,
 } from './src/utilizadores/contas.js'
 
 // Estado da app
@@ -250,23 +251,28 @@ async function loadUserTeams() {
       return
     }
 
-    // A proposta pendente do próprio treinador edita-se daqui (3.3)
+    // Lista compacta: tocar na equipa abre os eventos; a proposta pendente do
+    // próprio treinador edita-se daqui (3.3). A etiqueta de estado só aparece
+    // quando a equipa não está ativa.
     const minhaPendente = (t) => t.estado === 'pendente' && t.propostaPor === user.id
-    teamsContainer.innerHTML = userTeams.map(ut => `
-      <div class="team-card" data-team-id="${escapeHtml(ut.team_id)}">
-        <h3>${escapeHtml(ut.team.nome)}</h3>
-        <span class="team-badge">${escapeHtml(ut.team.escalaoNome)}</span>
-        <span class="team-estado ${escapeHtml(ut.team.estado)}">${escapeHtml(rotuloEstado(ut.team.estado))}</span>
-        <div class="team-info">
-          <div><strong>Papel:</strong> ${escapeHtml(ut.role)}</div>
-          ${minhaPendente(ut.team) ? '<div class="proposta-nota">À espera da aprovação do coordenador.</div>' : ''}
-        </div>
-        ${minhaPendente(ut.team)
-          ? `<button type="button" class="btn-edit btn-editar-proposta" onclick="editProposal(${jsArg(ut.team_id)})">Editar proposta</button>`
-          : ''}
-        <button class="btn-select" onclick="showCalendar(${jsArg(ut.team_id)})">Ver Eventos</button>
-      </div>
-    `).join('')
+    const linhas = userTeams.map(ut => linhaLista({
+      titulo: ut.team.nome,
+      etiquetas: ut.team.estado === 'ativa' ? [] : [etiquetaEstado(ut.team.estado)],
+      meta: [ut.team.escalaoNome, ut.role],
+      abrir: `showCalendar(${jsArg(ut.team_id)})`,
+      acoes: minhaPendente(ut.team)
+        ? [{ rotulo: 'Editar', ariaLabel: `Editar proposta ${ut.team.nome}`, onclick: `editProposal(${jsArg(ut.team_id)})` }]
+        : [],
+      atributos: { 'data-team-id': ut.team_id },
+    }))
+    teamsContainer.innerHTML = listaHtml({
+      id: 'listaEquipasDashboard',
+      linhas,
+      nomes: ['equipa', 'equipas'],
+      colunas: 'minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto',
+      rotuloPesquisa: 'Pesquisar equipa',
+    })
+    aplicarPesquisas(teamsContainer)
   } catch (error) {
     console.error('❌ Erro ao carregar equipas:', error.message)
     teamsContainer.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
@@ -677,63 +683,56 @@ async function loadUsersList(aviso) {
       userTeamsMap[ut.user_id].push(ut.nome)
     })
 
-    const botoes = (user) => {
+    // Ações de cada conta (menu "⋯" com duas ou mais). As equipas que cada
+    // conta treina mudam-se no ecrã "Equipas" (3.2); aqui são só de leitura.
+    const acoes = (user) => {
       const a = acoesPermitidas(eu, user)
       const username = usernameDe(user.email)
       const lista = []
-      // As equipas que cada conta treina mudam-se no ecrã "Equipas" (3.2);
-      // aqui a coluna "Equipas" é só de leitura.
       if (a.papel) {
         const novo = outroPapel(user.role)
-        lista.push(`<button class="btn-edit" onclick="alterarPapel(${jsArg(user.id)}, ${jsArg(username)}, ${jsArg(novo)})">Passar a ${novo}</button>`)
+        lista.push({ rotulo: `Passar a ${novo}`, onclick: `alterarPapel(${jsArg(user.id)}, ${jsArg(username)}, ${jsArg(novo)})` })
       }
       if (a.repor) {
-        lista.push(`<button class="btn-edit" onclick="reporPassword(${jsArg(user.id)}, ${jsArg(username)})">Repor password</button>`)
+        lista.push({ rotulo: 'Repor password', onclick: `reporPassword(${jsArg(user.id)}, ${jsArg(username)})` })
       }
       if (a.desativar) {
-        lista.push(`<button class="btn-delete" onclick="desativarUtilizador(${jsArg(user.id)}, ${jsArg(username)})">Desativar</button>`)
+        lista.push({ rotulo: 'Desativar', onclick: `desativarUtilizador(${jsArg(user.id)}, ${jsArg(username)})`, perigo: true })
       }
       if (a.reativar) {
-        lista.push(`<button class="btn-edit" onclick="reativarUtilizador(${jsArg(user.id)}, ${jsArg(username)})">Reativar</button>`)
+        lista.push({ rotulo: 'Reativar', onclick: `reativarUtilizador(${jsArg(user.id)}, ${jsArg(username)})` })
       }
-      return lista.join('') || '-'
+      return lista
     }
 
-    const html = `
-      ${aviso ? `<p class="success gestao-aviso">${escapeHtml(aviso)}</p>` : ''}
-      <table>
-        <thead>
-          <tr>
-            <th>Username</th>
-            <th>Nome</th>
-            <th>Papel</th>
-            <th>Estado</th>
-            <th>Equipas</th>
-            <th>Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${users.map(user => `
-            <tr class="${user.ativo ? '' : 'conta-inativa'}" data-user-id="${escapeHtml(user.id)}">
-              <td data-label="Username"><strong>${escapeHtml(user.email)}</strong></td>
-              <td data-label="Nome">${escapeHtml(user.nome || '-')}</td>
-              <td data-label="Papel">
-                <span class="role-badge ${escapeHtml(user.role)}">${ROTULO_PAPEL[user.role] || escapeHtml(user.role)}</span>
-              </td>
-              <td data-label="Estado">
-                <span class="estado-conta ${user.ativo ? 'ativa' : 'inativa'}">${user.ativo ? 'Ativo' : 'Inativo'}</span>
-              </td>
-              <td data-label="Equipas">${escapeHtml((userTeamsMap[user.id] || []).join(', ') || '-')}</td>
-              <td data-label="Ações">
-                <div class="user-actions">${botoes(user)}</div>
-              </td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    `
+    const linhas = ordenarContas(users).map(user => {
+      const username = usernameDe(user.email)
+      const etiquetas = [{ texto: ROTULO_PAPEL[user.role] || user.role, classe: `papel-${user.role}` }]
+      if (!user.ativo) etiquetas.push({ texto: 'Inativo', classe: 'conta-inativa' })
+      return linhaLista({
+        titulo: user.nome || username,
+        etiquetas,
+        meta: [
+          { texto: username, classe: 'conta-username' },
+          { texto: (userTeamsMap[user.id] || []).join(', ') || '—', classe: 'conta-equipas' },
+        ],
+        acoes: acoes(user),
+        classe: user.ativo ? '' : 'inativa',
+        atributos: { 'data-user-id': user.id, 'data-username': username },
+      })
+    })
 
-    container.innerHTML = html
+    container.innerHTML = `
+      ${aviso ? `<p class="success gestao-aviso">${escapeHtml(aviso)}</p>` : ''}
+      ${listaHtml({
+        id: 'listaUtilizadores',
+        linhas,
+        nomes: ['conta', 'contas'],
+        colunas: 'minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.7fr) 13rem',
+        rotuloPesquisa: 'Pesquisar nome, username ou equipa',
+      })}
+    `
+    aplicarPesquisas(container)
   } catch (error) {
     console.error('❌ Erro ao carregar utilizadores:', error.message)
     document.getElementById('usersListContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
@@ -989,14 +988,32 @@ function renderTeamsManagement(aviso) {
   const lista = equipasVisiveis(todas, mostrarArquivadas)
   const nArquivadas = todas.filter(e => e.estado === 'arquivada').length
 
-  const botao = (acao, e) => ({
-    aprovar: `<button class="btn-primary" onclick="showApproveForm(${jsArg(e.id)})">Aprovar</button>`,
-    recusar: `<button class="btn-delete" onclick="showRejectForm(${jsArg(e.id)})">Recusar</button>`,
-    editar: `<button class="btn-edit" onclick="editTeam(${jsArg(e.id)})">Editar</button>`,
-    treinadores: `<button class="btn-edit" onclick="showCoachesForm(${jsArg(e.id)})">Treinadores</button>`,
-    arquivar: `<button class="btn-delete" onclick="archiveTeam(${jsArg(e.id)})">Arquivar</button>`,
-    desarquivar: `<button class="btn-edit" onclick="unarchiveTeam(${jsArg(e.id)})">Desarquivar</button>`,
-  })[acao]
+  // Ações de cada linha (menu "⋯"; a arquivada só tem "Desarquivar", na linha)
+  const acao = (a, e) => ({
+    aprovar: { rotulo: 'Aprovar', onclick: `showApproveForm(${jsArg(e.id)})` },
+    recusar: { rotulo: 'Recusar', onclick: `showRejectForm(${jsArg(e.id)})`, perigo: true },
+    editar: { rotulo: 'Editar', onclick: `editTeam(${jsArg(e.id)})` },
+    treinadores: { rotulo: 'Treinadores', onclick: `showCoachesForm(${jsArg(e.id)})` },
+    arquivar: { rotulo: 'Arquivar', onclick: `archiveTeam(${jsArg(e.id)})`, perigo: true },
+    desarquivar: { rotulo: 'Desarquivar', onclick: `unarchiveTeam(${jsArg(e.id)})` },
+  })[a]
+
+  // 2.ª linha: escalão e, nas pendentes, quem propôs; nas outras, os
+  // treinadores e quantos faltam (3.2/3.3)
+  const detalhe = (e) => {
+    if (e.estado === 'pendente') {
+      return { texto: rotuloProposta(e.proponenteNome, e.criadoEm), classe: 'equipa-proposta' }
+    }
+    // O aviso vem primeiro, para não ficar cortado no telemóvel; sem
+    // treinadores, basta o aviso.
+    const falta = rotuloFalta(treinadoresEmFalta(e.estado, e.nTreinadores))
+    const nomes = (e.treinadores ?? []).length === 0 && falta ? '' : rotuloTreinadoresCurto(e.treinadores)
+    const partes = [
+      falta ? `<span class="item-aviso equipa-falta">${escapeHtml(falta)}</span>` : '',
+      nomes ? `<span class="equipa-treinadores">${escapeHtml(nomes)}</span>` : '',
+    ].filter(Boolean)
+    return { texto: `${falta ?? ''} ${nomes}`, html: partes.join(' · ') }
+  }
 
   let html = typeof aviso === 'string' && aviso
     ? `<p class="success gestao-aviso">${escapeHtml(aviso)}</p>`
@@ -1029,24 +1046,21 @@ function renderTeamsManagement(aviso) {
       ? 'Nenhuma equipa nesta época'
       : 'Só há equipas arquivadas nesta época'}</p>`
   } else {
-    html += '<div class="teams-grid">' + lista.map(e => `
-      <div class="team-card equipa-gestao${e.estado === 'arquivada' ? ' arquivada' : ''}" data-team-id="${escapeHtml(e.id)}">
-        <h3>${escapeHtml(e.nome)}</h3>
-        <span class="team-badge">${escapeHtml(e.escalaoNome)}</span>
-        <span class="team-estado ${escapeHtml(e.estado)}">${escapeHtml(rotuloEstado(e.estado))}</span>
-        <div class="team-info">
-          <div class="equipa-treinadores">${escapeHtml(rotuloListaTreinadores(e.treinadores))}</div>
-          ${rotuloFalta(treinadoresEmFalta(e.estado, e.nTreinadores))
-            ? `<div class="equipa-falta">${escapeHtml(rotuloFalta(treinadoresEmFalta(e.estado, e.nTreinadores)))}</div>`
-            : ''}
-          ${e.estado === 'pendente'
-            ? `<div class="equipa-proposta">${escapeHtml(rotuloProposta(e.proponenteNome, e.criadoEm))}</div>`
-            : ''}
-          ${e.descricao ? `<div class="equipa-descricao">${escapeHtml(e.descricao)}</div>` : ''}
-        </div>
-        <div class="event-actions">${acoesEquipa(e.estado).map(a => botao(a, e)).join('')}</div>
-      </div>
-    `).join('') + '</div>'
+    html += listaHtml({
+      id: 'listaEquipasGestao',
+      linhas: lista.map(e => linhaLista({
+        titulo: e.nome,
+        etiquetas: [etiquetaEstado(e.estado)],
+        meta: [e.escalaoNome, detalhe(e)],
+        acoes: acoesEquipa(e.estado).map(a => acao(a, e)),
+        pesquisa: e.descricao ?? '',
+        classe: e.estado === 'arquivada' ? 'arquivada' : '',
+        atributos: { 'data-team-id': e.id },
+      })),
+      nomes: ['equipa', 'equipas'],
+      colunas: 'minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 2.4fr) 6.5rem',
+      rotuloPesquisa: 'Pesquisar equipa ou treinador',
+    })
   }
 
   if (!mostrarArquivadas && nArquivadas > 0) {
@@ -1055,6 +1069,7 @@ function renderTeamsManagement(aviso) {
       : `${nArquivadas} equipas arquivadas escondidas.`}</p>`
   }
   container.innerHTML = html
+  aplicarPesquisas(container)
 }
 
 // opcoes (3.3, formulário de proposta): epocas e epocaId para escolher a época
@@ -1243,6 +1258,7 @@ function renderApproveForm(equipa) {
       ${escapeHtml(rotuloProposta(equipa.proponenteNome, equipa.criadoEm))}${epoca ? ` · Época ${escapeHtml(epoca.nome)}` : ''}
     </p>
     <p class="form-nota">${escapeHtml(rotuloListaTreinadores(equipa.treinadores))}</p>
+    ${equipa.descricao ? `<p class="form-nota approve-descricao" id="approveDescricao">${escapeHtml(equipa.descricao)}</p>` : ''}
   `
   if (n >= 2) {
     html += '<p class="form-nota" id="approveCheia">Já tem 2 treinadores: fica ativa ao aprovar.</p>'
@@ -1556,23 +1572,31 @@ async function loadMinhasPropostas(pedido) {
       seccao.style.display = 'none'
       return
     }
-    lista.innerHTML = mostrar.map(p => {
-      const recusada = p.estado === 'arquivada'
-      return `
-        <div class="team-card proposta-card${recusada ? ' recusada' : ''}" data-team-id="${escapeHtml(p.id)}">
-          <h3>${escapeHtml(p.nome)}</h3>
-          <span class="team-badge">${escapeHtml(p.escalaoNome)}</span>
-          <span class="team-estado ${recusada ? 'recusada' : 'pendente'}">${recusada ? 'Recusada' : 'Pendente'}</span>
-          <div class="team-info">
-            <div>Época ${escapeHtml(p.epocaNome)}</div>
-            ${recusada
-              ? `<div class="proposta-recusa">${escapeHtml(rotuloRecusa(p.recusada_em, p.motivo_recusa))}</div>`
-              : '<div class="proposta-nota">À espera da aprovação do coordenador.</div>'}
-          </div>
-          ${recusada ? '' : `<button type="button" class="btn-edit btn-editar-proposta" onclick="editProposal(${jsArg(p.id)})">Editar proposta</button>`}
-        </div>
-      `
-    }).join('')
+    // Lista compacta: a recusada mostra o motivo (até 2 linhas) e não tem ações
+    lista.innerHTML = listaHtml({
+      id: 'listaMinhasPropostas',
+      linhas: mostrar.map(p => {
+        const recusada = p.estado === 'arquivada'
+        return linhaLista({
+          titulo: p.nome,
+          etiquetas: [recusada
+            ? { texto: 'Recusada', classe: 'estado-recusada' }
+            : etiquetaEstado('pendente')],
+          meta: [p.escalaoNome, `Época ${p.epocaNome}`],
+          nota: recusada ? rotuloRecusa(p.recusada_em, p.motivo_recusa) : '',
+          notaClasse: 'proposta-recusa',
+          acoes: recusada
+            ? []
+            : [{ rotulo: 'Editar', ariaLabel: `Editar proposta ${p.nome}`, onclick: `editProposal(${jsArg(p.id)})` }],
+          classe: recusada ? 'recusada' : '',
+          atributos: { 'data-team-id': p.id },
+        })
+      }),
+      nomes: ['proposta', 'propostas'],
+      colunas: 'minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto',
+      rotuloPesquisa: 'Pesquisar proposta',
+    })
+    aplicarPesquisas(lista)
     seccao.style.display = ''
   } catch (error) {
     console.warn('Propostas indisponíveis:', error.message)
@@ -1881,6 +1905,7 @@ async function deleteEvent(eventId) {
 
 // Listener para mostrar/esconder campo de adversário
 document.addEventListener('DOMContentLoaded', () => {
+  instalarListas() // pesquisa e menus "⋯" das listas compactas
   const eventTypeSelect = document.getElementById('eventType')
   if (eventTypeSelect) {
     eventTypeSelect.addEventListener('change', () => {

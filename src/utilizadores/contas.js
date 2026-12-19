@@ -29,6 +29,13 @@ export function acoesPermitidas(eu, alvo) {
   }
 }
 
+/** Ordem da lista de contas: ativas primeiro, depois por email (sem alterar a lista). */
+export function ordenarContas(contas) {
+  return [...contas].sort((a, b) =>
+    Number(a.ativo === false) - Number(b.ativo === false) ||
+    String(a.email ?? '').localeCompare(String(b.email ?? ''), 'pt-PT'))
+}
+
 /** Papel para onde o botão "Papel" muda a conta (só há dois papéis geríveis). */
 export function outroPapel(papel) {
   return papel === 'coordenador' ? 'treinador' : 'coordenador'
