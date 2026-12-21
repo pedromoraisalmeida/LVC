@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
-import { SEED, entrar } from './helpers.mjs'
+import { SEED, entrar, linhaDaLista } from './helpers.mjs'
+
+const linhaDashboard = (page, nome) => linhaDaLista(page, '#teamsContainer', nome)
 
 test.describe('Visibilidade por papel', () => {
   test('o treinador não vê equipas que não são suas', { tag: '@readonly' }, async ({ page }) => {
     await entrar(page, 'treinador')
-    await expect(page.locator('.team-card', { hasText: SEED.equipa.nome })).toBeVisible()
-    await expect(page.locator('.team-card', { hasText: SEED.outraEquipa.nome })).toHaveCount(0)
+    await expect(linhaDashboard(page, SEED.equipa.nome)).toBeVisible()
+    await expect(linhaDashboard(page, SEED.outraEquipa.nome)).toHaveCount(0)
 
     // Nem através de uma consulta direta à API com a sessão do treinador.
     const resultado = await page.evaluate(async (ids) => {
@@ -45,8 +47,8 @@ test.describe('Visibilidade por papel', () => {
 
   test('o dashboard só mostra equipas da época atual', { tag: '@readonly' }, async ({ page }) => {
     await entrar(page, 'treinador')
-    await expect(page.locator('.team-card', { hasText: SEED.equipa.nome })).toBeVisible()
-    await expect(page.locator('.team-card', { hasText: SEED.equipaEpocaAnterior.nome })).toHaveCount(0)
+    await expect(linhaDashboard(page, SEED.equipa.nome)).toBeVisible()
+    await expect(linhaDashboard(page, SEED.equipaEpocaAnterior.nome)).toHaveCount(0)
 
     // O treinador continua a ver a equipa da época anterior pela API (treina-a);
     // é o dashboard que filtra pela época atual.
@@ -59,12 +61,12 @@ test.describe('Visibilidade por papel', () => {
 
   test('o coordenador vê todas as equipas da época atual', { tag: '@readonly' }, async ({ page }) => {
     await entrar(page, 'coordenador')
-    await expect(page.locator('.team-card', { hasText: SEED.equipa.nome })).toBeVisible()
-    const outra = page.locator('.team-card', { hasText: SEED.outraEquipa.nome })
+    await expect(linhaDashboard(page, SEED.equipa.nome)).toBeVisible()
+    const outra = linhaDashboard(page, SEED.outraEquipa.nome)
     await expect(outra).toBeVisible()
     // Treina a E2E Teste (seed); a outra vê-a por ser coordenador.
-    await expect(page.locator('.team-card', { hasText: SEED.equipa.nome })).toContainText('Treinador')
+    await expect(linhaDashboard(page, SEED.equipa.nome)).toContainText('Treinador')
     await expect(outra).toContainText('Coordenação')
-    await expect(page.locator('.team-card', { hasText: SEED.equipaEpocaAnterior.nome })).toHaveCount(0)
+    await expect(linhaDashboard(page, SEED.equipaEpocaAnterior.nome)).toHaveCount(0)
   })
 })

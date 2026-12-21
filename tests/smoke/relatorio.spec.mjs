@@ -1,9 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { SEED, entrar, vigiarConsola } from './helpers.mjs'
+import { SEED, entrar, fixarDiaDoSeed, vigiarConsola } from './helpers.mjs'
 
 // Valores que resultam do seed (supabase/seed/e2e.sql) no período por omissão
-// ("Mês Atual"): presenças nos treinos e1 (hoje - 14) e e2 (hoje - 7), 8 atletas
-// em cada, 12 'confirmado' e 4 'ausente'.
+// ("Mês Atual", o último mês até hoje): presenças nos treinos e1 (dia do seed
+// - 14) e e2 (dia do seed - 7), 8 atletas em cada, 12 'confirmado' e 4
+// 'ausente'. O relógio do browser fica no dia do seed (fixarDiaDoSeed), para o
+// teste não falhar quando o seed foi corrido há mais de duas semanas.
+// DEFEITO CONHECIDO: hoje o relatório não aplica o período nem a equipa (filtra
+// em events.data e events.team_id sem !inner, o que no PostgREST só esvazia o
+// evento embutido e não tira a presença). Por isso o teste ainda passaria sem
+// fixar o relógio; passa a precisar dele quando o defeito for corrigido.
 // Se o teste de presenças falhar a meio pode deixar uma marcação no treino
 // futuro; voltar a correr o seed repõe os dados.
 const ESPERADO = {
@@ -28,6 +34,7 @@ test.describe('Relatório de assiduidade', () => {
     })
 
     await entrar(page, 'treinador')
+    await fixarDiaDoSeed(page)
     await page.locator('.action-btn', { hasText: 'Assiduidade' }).click()
     await expect(page.locator('#attendanceReportScreen')).toBeVisible()
 

@@ -1,7 +1,8 @@
 // Testes de src/utilizadores/contas.js (tarefa 2.5).
 import { describe, expect, it } from 'vitest'
 import {
-  acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, outroPapel, papeisGeriveis,
+  acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, ordenarContas, outroPapel,
+  papeisGeriveis,
 } from '../../src/utilizadores/contas.js'
 
 const admin = { id: 'a', role: 'super_admin' }
@@ -100,5 +101,17 @@ describe('chamarAdminUsers', () => {
   it('mantém a mensagem do supabase-js se o corpo não for JSON', async () => {
     const erro = { message: 'Failed to send a request', context: { json: async () => { throw new Error('x') } } }
     await expect(chamarAdminUsers(cliente({ data: null, error: erro }), {})).rejects.toThrow('Failed to send a request')
+  })
+})
+
+describe('ordenarContas', () => {
+  it('ativas primeiro, depois por email, sem alterar a lista', () => {
+    const contas = [
+      { email: 'b@lvc.local', ativo: true },
+      { email: 'a@lvc.local', ativo: false },
+      { email: 'c@lvc.local', ativo: true },
+    ]
+    expect(ordenarContas(contas).map(c => c.email)).toEqual(['b@lvc.local', 'c@lvc.local', 'a@lvc.local'])
+    expect(contas[0].email).toBe('b@lvc.local')
   })
 })

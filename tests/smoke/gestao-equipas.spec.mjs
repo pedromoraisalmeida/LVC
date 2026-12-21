@@ -10,7 +10,7 @@
 // treinadores usa as contas e2e_treinador, e2e_coordenador e o perfil
 // e2e_treinador2 criado pelo seed.
 import { expect, test } from '@playwright/test'
-import { SEED, entrar, vigiarConsola } from './helpers.mjs'
+import { SEED, acoesDaLinha, clicarAcao, entrar, esperarRede, linhaDaLista, seguirRede, vigiarConsola } from './helpers.mjs'
 
 /** Abre o ecrã a partir do dashboard e espera pela lista. */
 async function abrirEquipas(page) {
@@ -19,8 +19,10 @@ async function abrirEquipas(page) {
   await expect(page.locator('#equipasListContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
 }
 
-const cartao = (page, nome) =>
-  page.locator('#equipasListContainer .team-card', { has: page.locator('h3', { hasText: new RegExp(`^${nome}$`) }) })
+// Linha da lista compacta do ecrã Equipas (src/ui/lista.js)
+const cartao = (page, nome) => linhaDaLista(page, '#equipasListContainer', nome)
+const escalao = (linha) => linha.locator('.item-meta-parte').first()
+const estado = (linha) => linha.locator('.etiqueta')
 
 /** Apaga, com a sessão do coordenador, as equipas de teste que existam. */
 async function apagarEquipasTeste(page, prefixo = 'E2E Gestão ') {
@@ -41,18 +43,17 @@ test.describe('Equipas do coordenador', () => {
     await expect(page.locator('#novaEquipaBtn')).toBeVisible()
 
     const teste = cartao(page, SEED.equipa.nome)
-    await expect(teste.locator('.team-badge')).toHaveText('Juvenis')
-    await expect(teste.locator('.team-estado')).toHaveText('Ativa')
-    await expect(teste.locator('.equipa-treinadores')).toHaveText(/^Treinadores: .+, .+ \(2\/2\)$/)
+    await expect(escalao(teste)).toHaveText('Juvenis')
+    await expect(estado(teste)).toHaveText('Ativa')
+    await expect(teste.locator('.equipa-treinadores')).toHaveText(/^.+, .+$/)
     await expect(teste.locator('.equipa-falta')).toHaveCount(0)
-    await expect(teste.getByRole('button', { name: 'Editar' })).toBeVisible()
-    await expect(teste.getByRole('button', { name: 'Treinadores' })).toBeVisible()
-    await expect(teste.getByRole('button', { name: 'Arquivar' })).toBeVisible()
+    // Ações no menu "⋯"
+    expect(await acoesDaLinha(teste)).toEqual(['Editar', 'Treinadores', 'Arquivar'])
 
     const outra = cartao(page, SEED.outraEquipa.nome)
-    await expect(outra.locator('.team-estado')).toHaveText('Ativa')
-    await expect(outra.locator('.equipa-treinadores')).toHaveText('Sem treinadores (0/2)')
-    // Ativa sem treinadores (A1): marca no cartão e aviso no topo
+    await expect(estado(outra)).toHaveText('Ativa')
+    // Ativa sem treinadores (A1): só o aviso na linha, e aviso no topo
+    await expect(outra.locator('.equipa-treinadores')).toHaveCount(0)
     await expect(outra.locator('.equipa-falta')).toHaveText('⚠️ Faltam 2 treinadores')
     await expect(page.locator('#equipasAvisoTreinadores')).toContainText(`${SEED.outraEquipa.nome} (0)`)
 
@@ -60,7 +61,7 @@ test.describe('Equipas do coordenador', () => {
 
     // Época anterior (já acabou): sem "Nova Equipa"
     await page.locator('#equipasEpoca').selectOption({ label: '2025/26' })
-    await expect(cartao(page, SEED.equipaEpocaAnterior.nome).locator('.team-estado')).toHaveText('Ativa')
+    await expect(estado(cartao(page, SEED.equipaEpocaAnterior.nome))).toHaveText('Ativa')
     await expect(cartao(page, SEED.equipa.nome)).toHaveCount(0)
     await expect(page.locator('#novaEquipaBtn')).toBeHidden()
 
@@ -113,12 +114,13 @@ test.describe('Equipas do coordenador', () => {
       await expect(page.locator('#equipasListContainer .gestao-aviso')).toContainText('fica aprovada')
 
       let c = cartao(page, nome)
-      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
-      await expect(c.locator('.team-badge')).toHaveText('Minis')
-      await expect(c.locator('.equipa-treinadores')).toHaveText('Sem treinadores (0/2)')
+      await expect(estado(c)).toHaveText('Aprovada')
+      await expect(escalao(c)).toHaveText('Minis')
       // desde a 3.3 a aprovada também mostra os treinadores em falta
       await expect(c.locator('.equipa-falta')).toHaveText('⚠️ Faltam 2 treinadores')
-      await expect(c.locator('.equipa-descricao')).toHaveText('Criada pelos testes de fumo.')
+      // A descrição não aparece na lista compacta, mas entra na pesquisa
+      await expect(c).not.toContainText('Criada pelos testes de fumo.')
+      await expect(c).toHaveAttribute('data-pesquisa', /criada pelos testes de fumo/)
 
       // Aprovada não aparece nos alertas (só as ativas com menos de 2 treinadores)
       const nosAlertas = await page.evaluate(async (nome) => {
@@ -128,19 +130,20 @@ test.describe('Equipas do coordenador', () => {
       expect(nosAlertas).toBe(0)
 
       // Editar nome e escalão
-      await c.getByRole('button', { name: 'Editar' }).click()
+      await clicarAcao(c, 'Editar')
       await expect(page.locator('#teamFormNome')).toHaveValue(nome)
+      await expect(page.locator('#teamFormDescricao')).toHaveValue('Criada pelos testes de fumo.')
       await expect(page.locator('#teamFormEscalao')).toHaveValue('minis')
       await page.locator('#teamFormNome').fill(nomeNovo)
       await page.locator('#teamFormEscalao').selectOption({ label: 'Infantis' })
       await page.locator('#teamFormGuardar').click()
       await expect(page.locator('#teamFormContainer')).toBeHidden()
       c = cartao(page, nomeNovo)
-      await expect(c.locator('.team-badge')).toHaveText('Infantis')
-      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
+      await expect(escalao(c)).toHaveText('Infantis')
+      await expect(estado(c)).toHaveText('Aprovada')
 
       // Nome repetido na mesma época: erro no formulário, que fica aberto
-      await c.getByRole('button', { name: 'Editar' }).click()
+      await clicarAcao(c, 'Editar')
       await page.locator('#teamFormNome').fill(SEED.equipa.nome)
       await page.locator('#teamFormGuardar').click()
       await expect(page.locator('#teamFormErro')).toHaveText('❌ Já existe uma equipa com esse nome nesta época.')
@@ -151,12 +154,11 @@ test.describe('Equipas do coordenador', () => {
       // Aparece no dashboard (época atual, não arquivada)
       await page.getByRole('button', { name: '← Voltar' }).first().click()
       await expect(page.locator('#dashboardScreen')).toBeVisible()
-      await expect(page.locator('#teamsContainer .team-card', { hasText: nomeNovo }).locator('.team-estado'))
-        .toHaveText('Aprovada')
+      await expect(linhaDaLista(page, '#teamsContainer', nomeNovo).locator('.etiqueta')).toHaveText('Aprovada')
 
       // Arquivar: a confirmação avisa dos contactos dos EE
       await abrirEquipas(page)
-      await cartao(page, nomeNovo).getByRole('button', { name: 'Arquivar' }).click()
+      await clicarAcao(cartao(page, nomeNovo), 'Arquivar')
       await expect(page.locator('#equipasListContainer .gestao-aviso')).toHaveText(`Equipa ${nomeNovo} arquivada.`)
       expect(dialogos.at(-1)).toContain('Os treinadores deixam de ver os contactos dos encarregados de educação')
       await expect(cartao(page, nomeNovo)).toHaveCount(0)
@@ -164,22 +166,23 @@ test.describe('Equipas do coordenador', () => {
 
       await page.locator('#equipasMostrarArquivadas').check()
       c = cartao(page, nomeNovo)
-      await expect(c.locator('.team-estado')).toHaveText('Arquivada')
-      await expect(c.getByRole('button', { name: 'Editar' })).toHaveCount(0)
-      await expect(c.getByRole('button', { name: 'Treinadores' })).toHaveCount(0)
+      await expect(estado(c)).toHaveText('Arquivada')
+      // Só "Desarquivar", como botão na linha (sem menu)
+      expect(await acoesDaLinha(c)).toEqual(['Desarquivar'])
+      await expect(c.locator('details.menu-acoes')).toHaveCount(0)
 
       // Sai do dashboard
       await page.getByRole('button', { name: '← Voltar' }).first().click()
       await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
-      await expect(page.locator('#teamsContainer .team-card', { hasText: nomeNovo })).toHaveCount(0)
+      await expect(linhaDaLista(page, '#teamsContainer', nomeNovo)).toHaveCount(0)
 
       // Desarquivar: volta a aprovada (sem treinadores)
       await abrirEquipas(page)
       await page.locator('#equipasMostrarArquivadas').check()
-      await cartao(page, nomeNovo).getByRole('button', { name: 'Desarquivar' }).click()
+      await clicarAcao(cartao(page, nomeNovo), 'Desarquivar')
       await expect(page.locator('#equipasListContainer .gestao-aviso'))
         .toHaveText(`Equipa ${nomeNovo} desarquivada (Aprovada).`)
-      await expect(cartao(page, nomeNovo).locator('.team-estado')).toHaveText('Aprovada')
+      await expect(estado(cartao(page, nomeNovo))).toHaveText('Aprovada')
 
       // O nome repetido dá um 409 do PostgREST, que o Chromium regista na consola
       // como erro de rede; é o único esperado.
@@ -195,7 +198,7 @@ test.describe('Equipas do coordenador', () => {
     const erros = vigiarConsola(page)
     await entrar(page, 'coordenador')
     await abrirEquipas(page)
-    await cartao(page, SEED.equipa.nome).getByRole('button', { name: 'Treinadores' }).click()
+    await clicarAcao(cartao(page, SEED.equipa.nome), 'Treinadores')
 
     const janela = page.locator('#coachesFormContainer')
     await expect(janela).toBeVisible()
@@ -222,6 +225,7 @@ test.describe('Equipas do coordenador', () => {
   test('aviso no dashboard: o coordenador vê-o e vai para Equipas; o treinador não', { tag: '@readonly' }, async ({ page }) => {
     // E2E Outra Equipa está ativa sem treinadores (seed): o aviso aparece sempre
     const erros = vigiarConsola(page)
+    seguirRede(page)
     await entrar(page, 'coordenador')
     const aviso = page.locator('#dashboardAviso')
     await expect(aviso).toBeVisible()
@@ -234,14 +238,15 @@ test.describe('Equipas do coordenador', () => {
 
     // Sair e entrar como treinador no mesmo separador: o aviso não fica
     // (sair só depois de o dashboard acabar de carregar, senão os pedidos em
-    // curso seguem sem sessão e dão 401)
+    // curso seguem sem sessão e dão 401; numa SPA o 'networkidle' não espera
+    // por eles, por isso usa-se esperarRede)
     await page.getByRole('button', { name: '← Voltar' }).first().click()
     await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
-    await page.waitForLoadState('networkidle')
+    await esperarRede(page)
     await page.getByRole('button', { name: 'Sair' }).click()
     await expect(page.locator('#loginScreen')).toBeVisible()
     await entrar(page, 'treinador', { navegar: false })
-    await page.waitForLoadState('networkidle')
+    await esperarRede(page)
     await expect(page.locator('#dashboardAviso')).toBeHidden()
     expect(erros).toEqual([])
   })
@@ -268,8 +273,8 @@ test.describe('Equipas do coordenador', () => {
 
       await abrirEquipas(page)
       const c = cartao(page, nome)
-      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
-      await c.getByRole('button', { name: 'Treinadores' }).click()
+      await expect(estado(c)).toHaveText('Aprovada')
+      await clicarAcao(c, 'Treinadores')
       const janela = page.locator('#coachesFormContainer')
       await expect(janela).toBeVisible()
       await expect(janela).toContainText('Ainda sem treinadores.')
@@ -286,8 +291,8 @@ test.describe('Equipas do coordenador', () => {
       await expect(page.locator('#coachesFormAviso')).toHaveText(/passou a treinar .+\.$/)
       await expect(page.locator('#coachesFormAviso')).not.toContainText('ativa')
       await expect(janela.locator('.treinadores-lista li')).toHaveCount(1)
-      await expect(c.locator('.team-estado')).toHaveText('Aprovada')
-      await expect(c.locator('.equipa-treinadores')).toHaveText(/\(1\/2\)$/)
+      await expect(estado(c)).toHaveText('Aprovada')
+      await expect(c.locator('.equipa-falta')).toHaveText('⚠️ Falta 1 treinador')
 
       // 2.º treinador: passa a ativa e deixa de haver "Adicionar"
       await escolher('e2e_coordenador')
@@ -295,7 +300,8 @@ test.describe('Equipas do coordenador', () => {
       await expect(janela.locator('.treinadores-lista li')).toHaveCount(2)
       await expect(page.locator('#coachesCheia')).toBeVisible()
       await expect(page.locator('#coachesCandidato')).toHaveCount(0)
-      await expect(c.locator('.team-estado')).toHaveText('Ativa')
+      await expect(estado(c)).toHaveText('Ativa')
+      await expect(c.locator('.equipa-falta')).toHaveCount(0)
       await expect(page.locator('#equipasAvisoTreinadores')).not.toContainText(nome)
 
       // 3.º treinador pelo cliente (sem a interface): o trigger recusa
@@ -313,7 +319,7 @@ test.describe('Equipas do coordenador', () => {
       await expect(page.locator('#coachesFormAviso')).toHaveText(/deixou de treinar/)
       expect(dialogos.at(-1)).toContain('A equipa continua ativa, mas fica só com 1 treinador')
       await expect(janela.locator('.treinadores-lista li')).toHaveCount(1)
-      await expect(c.locator('.team-estado')).toHaveText('Ativa')
+      await expect(estado(c)).toHaveText('Ativa')
       await expect(c.locator('.equipa-falta')).toHaveText('⚠️ Falta 1 treinador')
       await expect(page.locator('#equipasAvisoTreinadores')).toContainText(`${nome} (1)`)
 

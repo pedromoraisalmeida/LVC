@@ -35,6 +35,12 @@ body {
   padding: 0 20px;
 }
 
+/* Num .screen (flex em coluna), as margens auto fariam o .container encolher
+   até à largura do conteúdo: ocupa a largura toda, até aos 1200 px. */
+.screen > .container {
+  width: 100%;
+}
+
 /* ============= GENERAL STYLES ============= */
 
 h1 {
@@ -174,6 +180,8 @@ h3 {
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
   width: 100%;
   max-width: 400px;
+  /* O .container ocupa a largura toda: centrar o cartão dentro dele. */
+  margin: 0 auto;
 }
 
 .logo-container {
@@ -361,90 +369,8 @@ h3 {
 }
 
 /* TEAMS GRID */
-.teams-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 20px;
-  margin-bottom: 40px;
-}
-
-.team-card {
-  background: var(--white);
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border-left: 4px solid var(--accent-yellow);
-}
-
-.team-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-}
-
-.team-card h3 {
-  color: var(--primary-dark);
-  margin-bottom: 8px;
-  font-size: 18px;
-}
-
-.team-card .team-badge {
-  display: inline-block;
-  background: var(--primary-blue);
-  color: var(--white);
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
 
 /* Estado da equipa (tarefa 2.2): ao lado do escalão */
-.team-card .team-estado {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 3px 10px;
-  border-radius: 20px;
-  border: 1px solid currentColor;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-light);
-}
-
-.team-card .team-estado.ativa {
-  color: #2e7d32;
-}
-
-.team-card .team-estado.pendente {
-  color: #b26a00;
-}
-
-.team-card .team-info {
-  font-size: 13px;
-  color: var(--text-light);
-  margin-bottom: 12px;
-}
-
-.team-card .team-info div {
-  margin-bottom: 6px;
-}
-
-.team-card .btn-select {
-  width: 100%;
-  padding: 10px;
-  background: var(--primary-blue);
-  color: var(--white);
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-weight: 600;
-  transition: background 0.3s;
-}
-
-.team-card .btn-select:hover {
-  background: var(--primary-dark);
-}
 
 /* EVENTS LIST */
 .events-list {
@@ -766,50 +692,6 @@ tbody tr:first-child {
 }
 
 /* MANAGEMENT SCREEN */
-.users-table {
-  background: var(--white);
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  overflow-x: auto;
-}
-
-.users-table table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-.users-table thead {
-  background: var(--primary-dark);
-  color: var(--white);
-}
-
-.users-table th {
-  padding: 12px;
-  text-align: left;
-  font-weight: 600;
-  border-bottom: 2px solid var(--accent-yellow);
-}
-
-.users-table td {
-  padding: 12px;
-  border-bottom: 1px solid var(--border-color);
-  color: var(--text-dark);
-}
-
-.users-table tbody tr:hover {
-  background: var(--light-gray);
-}
-
-.role-badge {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--white);
-}
 
 /* EVENTS MANAGEMENT SCREEN */
 .events-management-list {
@@ -1370,16 +1252,6 @@ tbody tr:first-child {
     font-size: 28px;
   }
 
-  .teams-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-
-  .team-card {
-    padding: 15px;
-  }
-
   .kpi-cards {
     grid-template-columns: 1fr;
     gap: 12px;
@@ -1425,50 +1297,7 @@ tbody tr:first-child {
   }
 }
 
-.role-badge.super_admin {
-  background: #d32f2f;
-}
-
-.role-badge.coordenador {
-  background: var(--primary-blue);
-}
-
-.role-badge.treinador {
-  background: #1976d2;
-}
-
-.role-badge.jogador {
-  background: #4caf50;
-}
-
-.user-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 /* Estado da conta (tarefa 2.5) */
-.estado-conta {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.estado-conta.ativa {
-  background: #e8f5e9;
-  color: #2e7d32;
-}
-
-.estado-conta.inativa {
-  background: #eeeeee;
-  color: #616161;
-}
-
-.users-table tr.conta-inativa td {
-  color: var(--text-light);
-}
 
 .gestao-aviso {
   margin-bottom: 12px;
@@ -1615,7 +1444,9 @@ tbody tr:first-child {
   /* LOGIN SCREEN */
   .login-card {
     padding: 20px;
-    margin: 20px;
+    /* Sem margem lateral: o .container já tem 20 px de padding, e com
+       width: 100% uma margem lateral fazia o cartão sair pela direita. */
+    margin: 20px auto;
   }
 
   .login-card h1 {
@@ -1636,24 +1467,6 @@ tbody tr:first-child {
   }
 
   /* TEAMS GRID */
-  .teams-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .team-card {
-    padding: 15px;
-  }
-
-  .team-card h3 {
-    font-size: 16px;
-  }
-
-  .team-card .btn-select {
-    padding: 12px;
-    min-height: 44px;
-    font-size: 16px;
-  }
 
   /* EVENTS LIST */
   .events-list {
@@ -1709,53 +1522,6 @@ tbody tr:first-child {
   }
 
   /* TABLES - Converter em cards */
-  .users-table {
-    padding: 12px;
-    overflow: hidden;
-  }
-
-  .users-table table {
-    font-size: 13px;
-  }
-
-  .users-table thead {
-    display: none;
-  }
-
-  .users-table tr {
-    display: block;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 12px;
-    margin-bottom: 12px;
-    background: var(--white);
-  }
-
-  .users-table td {
-    display: flex;
-    justify-content: space-between;
-    padding: 8px 0;
-    border: none;
-  }
-
-  .users-table td::before {
-    content: attr(data-label);
-    font-weight: 600;
-    color: var(--text-light);
-    min-width: 80px;
-  }
-
-  .users-table td {
-    gap: 12px;
-  }
-
-  .users-table .user-actions {
-    justify-content: flex-end;
-  }
-
-  .users-table tbody tr:hover {
-    background: var(--white);
-  }
 
   /* EVENTS MANAGEMENT */
   .events-management-list {
@@ -1918,7 +1684,7 @@ tbody tr:first-child {
   }
 
   /* CARDS */
-  .team-card, .event-card, .event-details-card {
+  .event-card, .event-details-card {
     padding: 12px;
   }
 
@@ -1967,38 +1733,6 @@ tbody tr:first-child {
 .equipas-arquivadas input {
   width: 20px;
   height: 20px;
-}
-
-.team-card.equipa-gestao {
-  cursor: default;
-}
-
-.team-card.equipa-gestao:hover {
-  transform: none;
-}
-
-.team-card.equipa-gestao.arquivada {
-  opacity: 0.7;
-  border-left-color: var(--text-light);
-}
-
-.team-card .team-estado.aprovada {
-  color: var(--primary-blue);
-}
-
-.team-card .equipa-descricao {
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-
-.team-card.equipa-gestao h3 {
-  overflow-wrap: anywhere;
-}
-
-.team-card.equipa-gestao .event-actions .btn-edit,
-.team-card.equipa-gestao .event-actions .btn-delete {
-  flex: 1;
-  min-height: 40px;
 }
 
 #teamFormContainer textarea,
@@ -2058,19 +1792,10 @@ tbody tr:first-child {
   min-height: 40px;
 }
 
-.team-card .equipa-falta,
 #coachesBody .equipa-falta {
   margin-top: 4px;
   font-weight: 600;
   color: #b26a00;
-}
-
-.team-card .equipa-treinadores {
-  overflow-wrap: anywhere;
-}
-
-.team-card.equipa-gestao .event-actions {
-  flex-wrap: wrap;
 }
 
 .treinadores-lista {
@@ -2136,46 +1861,404 @@ tbody tr:first-child {
   overflow-wrap: anywhere;
 }
 
-.team-card .team-estado.recusada {
-  color: #c62828;
+/* ============= LISTA COMPACTA (src/ui/lista.js; ver CLAUDE.md) ============= */
+/* Uma linha por item; abaixo de 768 px, nome + etiquetas e uma 2.ª linha
+   cortada com "…"; a partir de 768 px, colunas (--colunas em cada lista). */
+
+.lista-compacta {
+  /* O texto "nowrap" das linhas não pode alargar os contentores (o .screen é
+     flex e o .container cresceria até à largura mínima do conteúdo). */
+  contain: inline-size;
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  background: var(--white);
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
-.team-card.proposta-card {
-  cursor: default;
+.item-lista {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.team-card.proposta-card:hover {
-  transform: none;
+.item-lista:last-child {
+  border-bottom: none;
 }
 
-.team-card.proposta-card.recusada {
-  border-left-color: #c62828;
+.item-lista[hidden] {
+  display: none;
 }
 
-.team-card .proposta-recusa,
-.team-card .proposta-nota,
-.team-card .equipa-proposta {
-  margin-top: 4px;
-  overflow-wrap: anywhere;
+.item-principal {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 4px 8px 14px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
 }
 
-.team-card .proposta-recusa {
-  font-weight: 600;
-  color: #c62828;
+.item-abrir {
+  position: relative;
+  cursor: pointer;
+  padding-right: 28px;
+  border-radius: 8px;
 }
 
-.team-card .proposta-nota,
-.team-card .equipa-proposta {
+.item-abrir:hover,
+.item-abrir:focus-visible {
+  background: var(--light-gray);
+}
+
+.item-seta {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 22px;
   color: var(--text-light);
 }
 
-.team-card .btn-editar-proposta {
-  width: 100%;
-  min-height: 40px;
-  margin: 8px 0;
+.item-linha1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.team-card.equipa-gestao .event-actions .btn-primary {
-  flex: 1;
+.item-titulo {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--primary-dark);
+}
+
+.item-etiquetas {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.item-etiquetas:empty {
+  display: none;
+}
+
+.etiqueta {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 20px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text-light);
+}
+
+.etiqueta.estado-ativa { color: #2e7d32; }
+.etiqueta.estado-pendente { color: #b26a00; }
+.etiqueta.estado-aprovada { color: var(--primary-blue); }
+.etiqueta.estado-recusada { color: #c62828; }
+.etiqueta.papel-super_admin { color: #d32f2f; }
+.etiqueta.papel-coordenador { color: var(--primary-blue); }
+.etiqueta.papel-treinador { color: #1976d2; }
+.etiqueta.conta-inativa { color: #616161; background: #eeeeee; border-color: #eeeeee; }
+
+.item-meta {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-light);
+}
+
+.item-meta-parte.vazia {
+  display: none;
+}
+
+.item-meta-parte:not(.vazia) ~ .item-meta-parte:not(.vazia)::before {
+  content: " · ";
+}
+
+.item-aviso {
+  font-weight: 600;
+  color: #b26a00;
+}
+
+.item-nota {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--text-light);
+}
+
+.item-nota.proposta-recusa {
+  color: #c62828;
+}
+
+.item-lista.arquivada .item-principal,
+.item-lista.inativa .item-principal {
+  opacity: 0.65;
+}
+
+/* Ações: um botão na linha, ou o menu "⋯" */
+.item-acoes {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+
+.btn-linha {
   min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--primary-blue);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--primary-blue);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-linha.perigo {
+  border-color: #c62828;
+  color: #c62828;
+}
+
+.menu-acoes {
+  position: relative;
+}
+
+.menu-acoes > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--primary-dark);
+  cursor: pointer;
+  user-select: none;
+}
+
+.menu-acoes > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-acoes > summary:hover,
+.menu-acoes > summary:focus-visible,
+.menu-acoes[open] > summary {
+  background: var(--light-gray);
+}
+
+.menu-acoes-lista {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 900;
+  min-width: 200px;
+  padding: 6px 0;
+  background: var(--white);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+
+.menu-acoes-titulo {
+  display: none;
+}
+
+/* Fechado, o menu não ocupa espaço nenhum (o Chromium dá caixas ao conteúdo
+   de um <details> fechado). */
+.menu-acoes:not([open]) > .menu-acoes-lista {
+  display: none;
+}
+
+.menu-acoes-item {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: 15px;
+  color: var(--text-dark);
+  cursor: pointer;
+}
+
+.menu-acoes-item:hover,
+.menu-acoes-item:focus-visible {
+  background: var(--light-gray);
+}
+
+.menu-acoes-item.perigo {
+  color: #c62828;
+}
+
+/* "Cancelar" só no painel do telemóvel; no desktop fecha-se com clique fora ou Esc */
+.menu-acoes-fechar {
+  display: none;
+}
+
+/* Pesquisa (só com mais de 10 itens) */
+.lista-pesquisa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.lista-pesquisa input {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 420px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 16px; /* 16px evita o zoom do iOS ao focar */
+}
+
+.lista-pesquisa input:focus {
+  outline: none;
+  border-color: var(--primary-blue);
+  box-shadow: 0 0 0 3px rgba(44, 90, 160, 0.1);
+}
+
+.lista-contagem {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--text-light);
+}
+
+.lista-sem-resultados {
+  margin-bottom: 12px;
+  color: var(--text-light);
+}
+
+/* Telemóvel: o menu abre como painel no fundo do ecrã */
+@media (max-width: 600px) {
+  .menu-acoes[open] > summary::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(0, 0, 0, 0.35);
+    cursor: default;
+  }
+
+  .menu-acoes-lista {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    z-index: 1101;
+    min-width: 0;
+    padding: 8px 0 calc(12px + env(safe-area-inset-bottom));
+    border-radius: 12px 12px 0 0;
+  }
+
+  .menu-acoes-titulo {
+    display: block;
+    padding: 8px 16px 10px;
+    border-bottom: 1px solid var(--border-color);
+    font-weight: 600;
+    color: var(--primary-dark);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu-acoes-item,
+  .menu-acoes-fechar {
+    min-height: 52px;
+    font-size: 16px;
+  }
+
+  .menu-acoes-fechar {
+    display: block;
+    width: calc(100% - 32px);
+    margin: 8px 16px 0;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--light-gray);
+    color: var(--text-dark);
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+/* Desktop: a área principal passa a colunas (título, meta..., etiquetas) */
+@media (min-width: 769px) {
+  .item-principal {
+    display: grid;
+    grid-template-columns: var(--colunas, minmax(0, 1fr) minmax(0, 2fr) auto);
+    align-items: center;
+    column-gap: 16px;
+  }
+
+  .item-linha1,
+  .item-meta {
+    display: contents;
+  }
+
+  .item-titulo { order: 1; }
+  .item-meta-parte { order: 2; }
+  .item-etiquetas { order: 3; justify-self: end; }
+
+  .item-meta-parte,
+  .item-meta-parte.vazia {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    color: var(--text-light);
+  }
+
+  .item-meta-parte:not(.vazia) ~ .item-meta-parte:not(.vazia)::before {
+    content: none;
+  }
+
+  .item-etiquetas:empty {
+    display: block;
+  }
+
+  .item-nota {
+    order: 4;
+    grid-column: 1 / -1;
+  }
+
+  /* Largura fixa, para as colunas alinharem entre linhas com "⋯", com um
+     botão ou sem ações */
+  .item-acoes {
+    width: 8.5rem;
+    justify-content: flex-end;
+  }
 }

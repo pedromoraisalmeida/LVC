@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   candidatosTreinador, contarEquipasPorConta, mensagemErroTreinador, nomeConta, podeGerirTreinadores,
-  rotuloFalta, rotuloListaTreinadores, textoAvisoDashboard, textoAvisoEquipas, textoConfirmarRetirar,
+  rotuloFalta, rotuloListaTreinadores, rotuloTreinadoresCurto, textoAvisoDashboard, textoAvisoEquipas, textoConfirmarRetirar,
   textoDepoisDeAdicionar, treinadoresEmFalta, usernameDeEmail,
 } from '../../src/equipas/treinadores.js'
 
@@ -163,5 +163,13 @@ describe('mensagemErroTreinador', () => {
   it('outros erros passam tal como vêm', () => {
     expect(mensagemErroTreinador(new Error('falhou'))).toBe('falhou')
     expect(mensagemErroTreinador(null)).toBe('Erro desconhecido.')
+  })
+})
+
+describe('rotuloTreinadoresCurto', () => {
+  it('só os nomes, ou "Sem treinadores"', () => {
+    expect(rotuloTreinadoresCurto([{ nome: 'Ana' }, { nome: 'João' }])).toBe('Ana, João')
+    expect(rotuloTreinadoresCurto([])).toBe('Sem treinadores')
+    expect(rotuloTreinadoresCurto(undefined)).toBe('Sem treinadores')
   })
 })

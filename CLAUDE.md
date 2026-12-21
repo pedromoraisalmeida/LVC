@@ -45,3 +45,10 @@ Deploy: a Vercel corre `npm ci` e `npm run build` e serve o `dist/` (`vercel.jso
 
 - Commits no estilo conventional (`feat:`, `fix:`, `refactor:`, `style:`, `chore:`).
 - A app é usada sobretudo em telemóvel: as alterações de layout têm de funcionar em ecrãs estreitos (ver as media queries em `style.css`).
+- Listas de itens (equipas, contas, propostas, e qualquer ecrã novo com uma lista): usar a **lista compacta** de `src/ui/lista.js` (`listaHtml` + `linhaLista`, e `aplicarPesquisas(container)` depois de pôr o HTML na página), não cartões. Regras:
+  - Uma linha por item: nome e etiquetas de estado (`etiquetas`) na 1.ª linha; na 2.ª, só a informação essencial (`meta`, separada por " · " e cortada com "…" no telemóvel). Texto longo (descrições) fica no formulário ou na janela de detalhe; pode entrar na pesquisa (`pesquisa`).
+  - Ações: uma só fica como botão na linha; duas ou mais vão para o menu "⋯" (painel no fundo do ecrã abaixo de 600 px, menu suspenso acima), com as destrutivas marcadas `perigo`. Se a linha tem uma ação principal (ex.: abrir a equipa), usa `abrir`: a área do nome passa a botão com "›".
+  - Com mais de 10 itens (`LIMIAR_PESQUISA`) aparece uma caixa de pesquisa, que filtra no browser sem distinguir acentos e mostra "x de y". O termo mantém-se quando a lista volta a ser desenhada.
+  - A partir de 768 px a mesma linha passa a colunas: cada lista define `colunas` (título, partes da `meta`, etiquetas), e todas as linhas de uma lista têm o mesmo número de partes na `meta`.
+  - Nos testes de fumo, usar `linhaDaLista`, `acoesDaLinha` e `clicarAcao` (`tests/smoke/helpers.mjs`), que abrem o menu "⋯" quando existe.
+  - O calendário e as presenças ainda usam cartões; são refeitos nas Fases 4 e 5.

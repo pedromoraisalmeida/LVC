@@ -28,6 +28,15 @@ export function rotuloListaTreinadores(treinadores) {
 }
 
 /**
+ * Versão curta para as listas compactas: só os nomes ("Ana, João") ou
+ * "Sem treinadores"; o que falta aparece à parte (rotuloFalta).
+ */
+export function rotuloTreinadoresCurto(treinadores) {
+  const lista = treinadores ?? []
+  return lista.length === 0 ? 'Sem treinadores' : lista.map(t => t.nome).join(', ')
+}
+
+/**
  * Quantos treinadores faltam a uma equipa ativa ou aprovada (desde a 3.3; a
  * aprovada só passa a ativa com 2). 0 nas pendentes e arquivadas.
  */

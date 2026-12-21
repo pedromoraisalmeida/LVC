@@ -31,3 +31,8 @@ export function ordenarEquipas(equipas) {
     (a.escalaoOrdem ?? 99) - (b.escalaoOrdem ?? 99) ||
     a.nome.localeCompare(b.nome, 'pt-PT'))
 }
+
+/** Etiqueta (chip) do estado de uma equipa, para as listas compactas (src/ui/lista.js). */
+export function etiquetaEstado(estado) {
+  return { texto: rotuloEstado(estado), classe: `estado-${estado}` }
+}
