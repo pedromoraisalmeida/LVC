@@ -119,8 +119,9 @@ test.describe('Propostas de equipa', () => {
       await propor(page, nome, 'Proposta dos testes de fumo.')
       let c = cartaoDashboard(page, nome)
       await expect(estado(c)).toHaveText('Pendente')
-      // Uma só ação: botão "Editar" na linha (aria-label "Editar proposta <nome>")
-      await expect(c.locator('details.menu-acoes')).toHaveCount(0)
+      // Desde a 3.4 a proposta tem "Editar" e "Atletas" (A6), no menu "⋯"
+      // (o "Editar" tem o aria-label "Editar proposta <nome>")
+      expect(await acoesDaLinha(c)).toEqual(['Editar', 'Atletas'])
       await clicarAcao(c, `Editar proposta ${nome}`)
       await expect(page.locator('#teamFormTitle')).toHaveText('Editar proposta')
       await expect(page.locator('#teamFormNome')).toHaveValue(nome)
@@ -142,7 +143,7 @@ test.describe('Propostas de equipa', () => {
       c = cartaoEquipas(page, nome)
       await expect(estado(c)).toHaveText('Pendente')
       await expect(c.locator('.equipa-proposta')).toHaveText(/^Proposta por .+ a \d{2}\/\d{2}\/\d{4}$/)
-      expect(await acoesDaLinha(c)).toEqual(['Aprovar', 'Recusar', 'Editar', 'Treinadores'])
+      expect(await acoesDaLinha(c)).toEqual(['Aprovar', 'Recusar', 'Editar', 'Treinadores', 'Atletas'])
       // as pendentes aparecem antes das outras
       const primeiroEstado = await page.locator('#equipasListContainer .item-lista .etiqueta').first().textContent()
       expect(primeiroEstado).toBe('Pendente')

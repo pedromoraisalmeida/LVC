@@ -104,6 +104,7 @@
       <button onclick="goToDashboard()" class="btn-back">← Voltar</button>
       <h1 id="teamName"></h1>
       <div class="header-acoes">
+        <button id="calendarAtletasBtn" class="btn-primary" onclick="showAthletesFromCalendar()">👥 Atletas</button>
         <button id="manageEventsBtn" class="btn-primary" onclick="showEventManagement()">⚙️ Gerenciar</button>
       </div>
     </div>
@@ -240,6 +241,113 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ECRÃ: ATLETAS DE UMA EQUIPA (tarefa 3.4). Treinador nas suas equipas
+       (pendentes incluídas), coordenador em todas. -->
+  <div id="athletesScreen" class="screen" style="display: none;">
+    <div class="header">
+      <button onclick="goBackFromAthletes()" class="btn-back">← Voltar</button>
+      <h1>👥 Atletas</h1>
+      <div class="header-acoes">
+        <button id="novaAtletaBtn" class="btn-primary" onclick="showCreateAthleteForm()">➕ Atleta</button>
+      </div>
+    </div>
+    <div class="container">
+      <div class="content">
+        <div class="atletas-equipa">
+          <h2 id="atletasEquipaNome"></h2>
+          <p id="atletasEquipaInfo" class="form-nota"></p>
+        </div>
+        <p id="atletasMensagem" class="success gestao-aviso" style="display: none;" aria-live="polite"></p>
+        <label class="equipas-arquivadas">
+          <input type="checkbox" id="atletasMostrarSaidas" onchange="renderAthletes()">
+          Mostrar as que saíram
+        </label>
+        <div id="atletasListContainer">
+          <p class="loading">Carregando atletas...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Janela "Nova atleta" / "Editar atleta" -->
+    <div id="athleteFormContainer" class="event-form-modal" style="display: none;">
+      <div class="modal-content">
+        <button type="button" onclick="closeAthleteForm()" class="btn-close" aria-label="Fechar">✕</button>
+        <h2 id="athleteFormTitle">Nova atleta</h2>
+        <p id="athleteFormNota" class="form-nota"></p>
+        <form id="athleteForm" onsubmit="saveAthlete(event)" novalidate>
+          <div class="form-group">
+            <label for="athleteNome">Nome</label>
+            <input type="text" id="athleteNome" required maxlength="120" autocomplete="off" autocapitalize="words">
+          </div>
+          <div class="form-group-inline">
+            <div class="form-group">
+              <label for="athleteNumero">Número</label>
+              <input type="text" id="athleteNumero" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label for="athleteAno">Ano de nascimento</label>
+              <input type="text" id="athleteAno" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="ex: 2011">
+            </div>
+          </div>
+          <fieldset class="form-group posicoes-escolha">
+            <legend>Posições</legend>
+            <div id="athletePosicoes" class="posicoes-opcoes"></div>
+          </fieldset>
+          <div class="form-group">
+            <label for="athleteEntrada">Entrada</label>
+            <input type="date" id="athleteEntrada" required>
+          </div>
+
+          <details id="athleteContacto" class="atleta-contacto">
+            <summary>Contacto do encarregado de educação (opcional)</summary>
+            <div id="athleteContactoCampos">
+              <div class="form-group">
+                <label for="athleteEeNome">Nome do EE</label>
+                <input type="text" id="athleteEeNome" maxlength="120" autocomplete="off">
+              </div>
+              <div class="form-group">
+                <label for="athleteEeTelefone">Telefone</label>
+                <input type="tel" id="athleteEeTelefone" maxlength="20" autocomplete="off" inputmode="tel">
+              </div>
+              <div class="form-group">
+                <label for="athleteEeEmail">Email</label>
+                <input type="email" id="athleteEeEmail" maxlength="254" autocomplete="off">
+              </div>
+            </div>
+            <p id="athleteContactoNota" class="form-nota" style="display: none;"></p>
+          </details>
+
+          <p id="athleteFormErro" class="error" style="display: none;" aria-live="polite"></p>
+          <div class="form-actions form-actions-atleta">
+            <button type="submit" id="athleteFormGuardar" class="btn-primary">Guardar</button>
+            <button type="button" id="athleteFormGuardarOutra" class="btn-primary btn-outra" onclick="saveAthlete(event, true)">Guardar e adicionar outra</button>
+            <button type="button" onclick="closeAthleteForm()" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Janela "Remover" = registar a saída -->
+    <div id="removeAthleteFormContainer" class="event-form-modal" style="display: none;">
+      <div class="modal-content">
+        <button type="button" onclick="closeRemoveAthleteForm()" class="btn-close" aria-label="Fechar">✕</button>
+        <h2 id="removeAthleteTitle">Remover atleta</h2>
+        <p class="form-nota">A atleta deixa de contar nesta equipa a partir do dia seguinte. As presenças ficam no histórico e o número fica livre.</p>
+        <form id="removeAthleteForm" onsubmit="removeAthlete(event)">
+          <div class="form-group">
+            <label for="removeAthleteSaida">Último dia em que conta</label>
+            <input type="date" id="removeAthleteSaida" required>
+          </div>
+          <p id="removeAthleteErro" class="error" style="display: none;" aria-live="polite"></p>
+          <div class="form-actions">
+            <button type="submit" id="removeAthleteBtn" class="btn-delete">Remover</button>
+            <button type="button" onclick="closeRemoveAthleteForm()" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

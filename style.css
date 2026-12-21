@@ -1999,3 +1999,112 @@ tbody tr:first-child {
     justify-content: flex-end;
   }
 }
+
+/* ATLETAS DE UMA EQUIPA (tarefa 3.4) */
+.atletas-equipa h2 {
+  margin-bottom: 0;
+}
+
+.atletas-equipa .form-nota {
+  margin-top: 4px;
+}
+
+.etiqueta.atleta-saida { color: #616161; }
+
+/* Posições: botões de alternar grandes (checkboxes), fáceis de tocar */
+.posicoes-escolha {
+  border: none;
+  padding: 0;
+  margin: 0 0 20px;
+  min-width: 0;
+}
+
+.posicoes-escolha legend {
+  margin-bottom: 8px;
+  color: var(--primary-dark);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.posicoes-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.posicao-opcao {
+  position: relative;
+  cursor: pointer;
+}
+
+.posicao-opcao input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.posicao-opcao span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 22px;
+  background: var(--white);
+  color: var(--text-dark);
+  font-size: 14px;
+  user-select: none;
+}
+
+.posicao-opcao input:checked + span {
+  background: var(--primary-blue);
+  border-color: var(--primary-blue);
+  color: var(--white);
+}
+
+.posicao-opcao input:focus-visible + span {
+  outline: 2px solid var(--primary-blue);
+  outline-offset: 2px;
+}
+
+.form-group input[type="date"],
+#athleteForm input {
+  font-size: 16px; /* 16px evita o zoom do iOS ao focar */
+}
+
+.atleta-contacto {
+  margin-bottom: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 0 12px;
+}
+
+.atleta-contacto summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--primary-dark);
+}
+
+.atleta-contacto[open] {
+  padding-bottom: 4px;
+}
+
+.form-actions-atleta {
+  flex-wrap: wrap;
+}
+
+#athleteForm .form-group-inline {
+  margin-bottom: 0;
+}
+
+#removeAthleteSaida {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
