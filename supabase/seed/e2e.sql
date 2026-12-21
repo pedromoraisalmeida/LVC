@@ -4,15 +4,18 @@
 -- Cria (desde a tarefa 2.2, as equipas pertencem a uma época):
 --   * a equipa "E2E Teste" (época atual, ativa, com 2 treinadores), com 8
 --     atletas fictícias, treinos e jogos à volta da data de hoje, e algumas
---     presenças nos eventos passados;
+--     presenças nos eventos passados (incluindo um treino há 45 dias, fora do
+--     período "Mês Atual" do relatório e dentro do "Trimestre");
 --   * a equipa "E2E Outra Equipa" (época atual, ativa, sem treinadores: aparece
---     em teams_alertas), com 2 atletas e 1 treino, para testar que um treinador
---     não vê equipas que não são suas;
+--     em teams_alertas), com 2 atletas, 1 treino passado com presenças e 1
+--     treino futuro, para testar que um treinador não vê equipas que não são
+--     suas e que o relatório filtra pela equipa;
 --   * (desde a 2.3) as atletas são pessoas com inscrições (athlete_teams):
 --     "Atleta Teste Saída" saiu de E2E Teste há 10 dias (aparece nos treinos
 --     anteriores e não nos futuros; o treinador vê o nome, mas não os contactos
---     do EE) e "Atleta Dupla" está inscrita nas duas equipas (A7). Nenhuma das
---     duas tem presenças, para não mudar os números do relatório;
+--     do EE) e "Atleta Dupla" está inscrita nas duas equipas (A7). A "Atleta
+--     Dupla" só tem presença no treino da Outra Equipa (não pode aparecer no
+--     relatório de E2E Teste);
 --   * a equipa "E2E Época Anterior" (época 2025/26, criada se não existir),
 --     treinada pelo e2e_treinador, para testar que o dashboard só mostra a
 --     época atual.
@@ -133,11 +136,11 @@ insert into public.athletes (id, nome) values
   ('e2e00000-0000-4000-8000-0000000000b2', 'Atleta Outra Dois'),
   ('e2e00000-0000-4000-8000-0000000000c1', 'Atleta Dupla');
 
--- Inscrições: entrada no início da época (ou há 30 dias, se a época começou há
+-- Inscrições: entrada no início da época (ou há 60 dias, se a época começou há
 -- menos tempo, para os eventos passados do seed caberem sempre na inscrição).
 insert into public.athlete_teams (athlete_id, team_id, numero, posicoes, entrada_em, saida_em)
 select v.athlete_id::uuid, v.team_id::uuid, v.numero, v.posicoes::text[],
-       least((select data_inicio from public.epocas where atual), current_date - 30),
+       least((select data_inicio from public.epocas where atual), current_date - 60),
        current_date + v.saida
 from (values
   ('e2e00000-0000-4000-8000-0000000000a1', 'e2e00000-0000-4000-8000-000000000001', 1,  '{distribuidora}',  null::int),
@@ -165,7 +168,8 @@ insert into public.athlete_contacts (athlete_id, ee_nome, ee_telefone, ee_email)
 -- -----------------------------------------------------------------------------
 
 insert into public.events (id, team_id, tipo, data, hora, local, oponente, descricao) values
-  -- E2E Teste: 3 treinos passados, 1 jogo passado, 2 treinos e 1 jogo futuros
+  -- E2E Teste: 4 treinos passados, 1 jogo passado, 2 treinos e 1 jogo futuros
+  ('e2e00000-0000-4000-8000-0000000000e8', 'e2e00000-0000-4000-8000-000000000001', 'treino', current_date - 45, '18:30', 'Pavilhão E2E', null, 'Treino E2E (fora do mês)'),
   ('e2e00000-0000-4000-8000-0000000000e1', 'e2e00000-0000-4000-8000-000000000001', 'treino', current_date - 14, '18:30', 'Pavilhão E2E', null, 'Treino E2E'),
   ('e2e00000-0000-4000-8000-0000000000e2', 'e2e00000-0000-4000-8000-000000000001', 'treino', current_date - 7,  '18:30', 'Pavilhão E2E', null, 'Treino E2E'),
   ('e2e00000-0000-4000-8000-0000000000e3', 'e2e00000-0000-4000-8000-000000000001', 'treino', current_date - 2,  '18:30', 'Pavilhão E2E', null, 'Treino E2E (sem presenças marcadas)'),
@@ -173,7 +177,8 @@ insert into public.events (id, team_id, tipo, data, hora, local, oponente, descr
   ('e2e00000-0000-4000-8000-0000000000e5', 'e2e00000-0000-4000-8000-000000000001', 'treino', current_date + 2,  '18:30', 'Pavilhão E2E', null, 'Treino E2E'),
   ('e2e00000-0000-4000-8000-0000000000e6', 'e2e00000-0000-4000-8000-000000000001', 'treino', current_date + 7,  '18:30', 'Pavilhão E2E', null, 'Treino E2E'),
   ('e2e00000-0000-4000-8000-0000000000e7', 'e2e00000-0000-4000-8000-000000000001', 'jogo',   current_date + 9,  '15:00', 'Pavilhão E2E', 'Adversário E2E', 'Jogo E2E em casa'),
-  -- E2E Outra Equipa: 1 treino futuro
+  -- E2E Outra Equipa: 1 treino passado e 1 futuro
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-000000000002', 'treino', current_date - 4,  '17:00', 'Pavilhão E2E', null, 'Treino E2E outra equipa (passado)'),
   ('e2e00000-0000-4000-8000-0000000000f1', 'e2e00000-0000-4000-8000-000000000002', 'treino', current_date + 3,  '17:00', 'Pavilhão E2E', null, 'Treino E2E outra equipa');
 
 -- -----------------------------------------------------------------------------
@@ -190,6 +195,24 @@ from (values ('e2e00000-0000-4000-8000-0000000000e1'::uuid, 1),
 cross join public.athlete_teams at
 where at.team_id = 'e2e00000-0000-4000-8000-000000000001'
   and at.numero between 1 and 8;
+
+-- Treino e8 (há 45 dias, fora do "Mês Atual"): nº 1 a 4 presentes, 5 a 7
+-- ausentes, 8 justificada. No "Trimestre", E2E Teste dá 16/7/1 (67%).
+insert into public.attendances (event_id, athlete_id, status)
+select 'e2e00000-0000-4000-8000-0000000000e8', at.athlete_id,
+       case when at.numero <= 4 then 'confirmado'
+            when at.numero <= 7 then 'ausente'
+            else 'justificado' end
+from public.athlete_teams at
+where at.team_id = 'e2e00000-0000-4000-8000-000000000001'
+  and at.numero between 1 and 8;
+
+-- Treino f0 da Outra Equipa: Outra Um e Atleta Dupla presentes, Outra Dois
+-- ausente (2/1/0, 67%).
+insert into public.attendances (event_id, athlete_id, status) values
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000b1', 'confirmado'),
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000b2', 'ausente'),
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000c1', 'confirmado');
 
 -- -----------------------------------------------------------------------------
 -- Utilizadores de teste (só se já existirem)

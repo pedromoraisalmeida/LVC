@@ -7,8 +7,8 @@ test.describe('Calendário e detalhe de evento', () => {
     await entrar(page, 'treinador')
     await abrirEquipa(page, SEED.equipa.nome)
 
-    // O seed cria 7 eventos para a "E2E Teste".
-    await expect(page.locator('#eventsContainer .event-card')).toHaveCount(7)
+    // O seed cria 8 eventos para a "E2E Teste".
+    await expect(page.locator('#eventsContainer .event-card')).toHaveCount(8)
     await expect(page.locator(`[data-event-id="${SEED.treinoFuturo}"]`)).toBeVisible()
     expect(erros).toEqual([])
   })
