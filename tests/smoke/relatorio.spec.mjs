@@ -103,10 +103,11 @@ test.describe('Relatório de assiduidade', () => {
     await verificarAtleta(page, 'Atleta Outra Dois', 0, 0, 1, 0)
     await expect(linhaDaLista(page, LISTA, 'Atleta Teste Um')).toHaveCount(0)
 
-    // Última Semana: na E2E Teste não há marcações (o e2 foi há 7 dias e
-    // entra; o e1 não) — confirma que o limite do período é aplicado
+    // E2E Teste, Última Semana: só o e2 (dia - 7, no limite do período; o e1
+    // já fica de fora): 6 presentes e 2 ausentes
     await escolher(page, SEED.equipa.nome, 'semana')
-    await verificarKpis(page, { media: 50, presencas: 4, faltas: 4, justificadas: 0 })
+    await verificarKpis(page, { media: 75, presencas: 6, faltas: 2, justificadas: 0 })
+    await expect(page.locator(`${LISTA} .item-lista`)).toHaveCount(8)
 
     await page.waitForLoadState('networkidle')
     expect(erros).toEqual([])
