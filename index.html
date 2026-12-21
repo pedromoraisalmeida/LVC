@@ -388,51 +388,31 @@
               <option value="ano">Ano</option>
             </select>
           </div>
-
-          <button class="btn-secondary" onclick="loadAttendanceReport()">🔄 Atualizar</button>
         </div>
 
-        <!-- KPI CARDS -->
+        <!-- KPIs (grelha 2×2; 4×1 a partir de 768 px) -->
         <div class="kpi-cards">
           <div class="kpi-card">
-            <div class="kpi-label">Média de Assiduidade</div>
-            <div class="kpi-value" id="kpiAverage">-</div>
-            <div class="kpi-unit">%</div>
+            <span class="kpi-label">Assiduidade</span>
+            <span class="kpi-value" id="kpiAverage">-</span>
           </div>
-
           <div class="kpi-card">
-            <div class="kpi-label">Total Presenças</div>
-            <div class="kpi-value" id="kpiPresent">-</div>
-            <div class="kpi-unit">✅</div>
+            <span class="kpi-label">✅ Presenças</span>
+            <span class="kpi-value" id="kpiPresent">-</span>
           </div>
-
           <div class="kpi-card">
-            <div class="kpi-label">Total Faltas</div>
-            <div class="kpi-value" id="kpiAbsent">-</div>
-            <div class="kpi-unit">❌</div>
+            <span class="kpi-label">❌ Faltas</span>
+            <span class="kpi-value" id="kpiAbsent">-</span>
           </div>
-
           <div class="kpi-card">
-            <div class="kpi-label">Justificadas</div>
-            <div class="kpi-value" id="kpiJustified">-</div>
-            <div class="kpi-unit">📝</div>
+            <span class="kpi-label">📝 Justificadas</span>
+            <span class="kpi-value" id="kpiJustified">-</span>
           </div>
         </div>
 
-        <!-- GRÁFICO -->
-        <div class="chart-container">
-          <h3>Assiduidade por Jogador</h3>
-          <div id="chartContainer" class="attendance-chart">
-            <p class="loading">Carregando gráfico...</p>
-          </div>
-        </div>
-
-        <!-- TABELA -->
-        <div class="table-container">
-          <h3>Detalhes por Jogador</h3>
-          <div id="attendanceTableContainer" class="attendance-table">
-            <p class="loading">Carregando dados...</p>
-          </div>
+        <!-- Uma linha por atleta (lista compacta) -->
+        <div id="relatorioAtletas">
+          <p class="loading">Escolhe uma equipa</p>
         </div>
       </div>
     </div>
