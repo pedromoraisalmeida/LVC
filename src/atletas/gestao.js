@@ -159,11 +159,12 @@ export function atletasVisiveis(inscricoes, mostrarSaidas, hoje) {
 }
 
 /**
- * Ações de uma linha: em vigor, "remover"; já saiu, "anular" (a saída). O
- * coordenador tem também "apagar".
+ * Ações de uma linha: sem saída registada, "remover"; com saída (passada,
+ * hoje ou futura), "anular" (a saída), para se poder corrigir uma data
+ * errada. O coordenador tem também "apagar".
  */
-export function acoesAtleta(inscricao, { coordenador, hoje }) {
-  const acoes = emVigor(inscricao, hoje) ? ['remover'] : ['anular']
+export function acoesAtleta(inscricao, { coordenador }) {
+  const acoes = inscricao.saida_em ? ['anular'] : ['remover']
   if (coordenador) acoes.push('apagar')
   return acoes
 }
@@ -251,6 +252,11 @@ export function textoConfirmarApagar(nome) {
 export const NOTA_CONTACTO_INDISPONIVEL =
   'Os contactos do encarregado de educação só estão disponíveis enquanto a atleta ' +
   'estiver inscrita numa equipa tua que não esteja arquivada.'
+
+/** Nota quando o nome e o ano não podem ser alterados (mesma regra do contacto). */
+export const NOTA_PESSOA_SO_LEITURA =
+  'O nome e o ano de nascimento só podem ser alterados enquanto a atleta estiver ' +
+  'inscrita numa equipa tua que não esteja arquivada. Podes corrigir a inscrição.'
 
 /** Mensagem em português para um erro do Supabase ao gravar uma atleta. */
 export function mensagemErroAtleta(error, { numero } = {}) {
@@ -367,24 +373,38 @@ export async function carregarContacto(cliente, athleteId) {
 }
 
 /**
- * Grava a edição: a pessoa, a inscrição nesta equipa e (se visível) o contacto.
+ * Grava a edição: a inscrição nesta equipa, a pessoa (nome e ano) e o
+ * contacto do EE. A pessoa e o contacto só se gravam se quem edita os puder
+ * alterar (can_edit_athlete, em permissoes.podeVer); sem isso, um treinador
+ * pode corrigir a inscrição de uma atleta que já saiu, mas não o nome.
+ *
+ * Não é uma transação: a inscrição vai primeiro, por ser o passo que mais
+ * falha (número repetido); se falhar, nada fica gravado. Cada passo confirma
+ * que alterou uma linha (o RLS filtra em silêncio, sem erro).
  * @param {{ podeVer: boolean, existe: boolean }} estadoContacto de carregarContacto
  */
 export async function atualizarAtleta(cliente, { athleteId, teamId, valores, estadoContacto }) {
-  const { error: erroPessoa } = await cliente
-    .from('athletes')
-    .update({ nome: valores.nome, ano_nascimento: valores.ano_nascimento })
-    .eq('id', athleteId)
-  if (erroPessoa) throw erroPessoa
+  const semPermissao = () => new Error('Sem permissão para alterar as atletas desta equipa.')
 
-  const { error: erroInscricao } = await cliente
+  const inscricao = await cliente
     .from('athlete_teams')
     .update({ numero: valores.numero, posicoes: valores.posicoes, entrada_em: valores.entrada_em })
     .eq('athlete_id', athleteId)
     .eq('team_id', teamId)
-  if (erroInscricao) throw erroInscricao
+    .select('athlete_id')
+  if (inscricao.error) throw inscricao.error
+  if (!inscricao.data?.length) throw semPermissao()
 
   if (!estadoContacto?.podeVer) return
+
+  const pessoa = await cliente
+    .from('athletes')
+    .update({ nome: valores.nome, ano_nascimento: valores.ano_nascimento })
+    .eq('id', athleteId)
+    .select('id')
+  if (pessoa.error) throw pessoa.error
+  if (!pessoa.data?.length) throw semPermissao()
+
   if (estadoContacto.existe) {
     const { error } = await cliente.from('athlete_contacts').update(valores.contacto).eq('athlete_id', athleteId)
     if (error) throw error

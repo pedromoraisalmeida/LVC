@@ -28,7 +28,7 @@ import {
 } from './src/equipas/propostas.js'
 import { POSICOES, atletasDoEvento, descricaoInscricao, nomePosicao } from './src/atletas/inscricoes.js'
 import {
-  NOTA_CONTACTO_INDISPONIVEL, anularSaida, contactoVazio, apagarAtleta, atletasVisiveis, atualizarAtleta, carregarAtletasEquipa,
+  NOTA_CONTACTO_INDISPONIVEL, NOTA_PESSOA_SO_LEITURA, anularSaida, contactoVazio, apagarAtleta, atletasVisiveis, atualizarAtleta, carregarAtletasEquipa,
   carregarContacto, carregarEquipaAtletas, criarAtletaInscrita, dependenciasAtleta, emVigor, entradaPorOmissao,
   formatarData, linhaAtleta, mensagemErroAtleta, podeApagarAtleta, registarSaida, resumoAtletas, saidaPorOmissao,
   textoConfirmarApagar, validarAtleta,
@@ -1866,8 +1866,27 @@ function mostrarContacto(podeVer, aberto) {
   detalhes.open = podeVer ? Boolean(aberto) : true
 }
 
+// Nome e ano editáveis, ou só de leitura com a nota (quando can_edit_athlete
+// é falso: a pessoa e o contacto do EE seguem a mesma regra).
+function mostrarPessoaEditavel(editavel) {
+  document.getElementById('athleteNome').disabled = !editavel
+  document.getElementById('athleteAno').disabled = !editavel
+  const nota = document.getElementById('athletePessoaNota')
+  nota.textContent = editavel ? '' : NOTA_PESSOA_SO_LEITURA
+  nota.style.display = editavel ? 'none' : 'block'
+}
+
+// Repõe os botões da janela (uma edição fechada a meio do carregamento podia
+// deixá-los desativados).
+function ativarBotoesAtleta() {
+  document.getElementById('athleteFormGuardar').disabled = false
+  document.getElementById('athleteFormGuardarOutra').disabled = false
+}
+
 function limparFormAtleta() {
   const equipa = gestaoAtletas.equipa
+  ativarBotoesAtleta()
+  mostrarPessoaEditavel(true)
   document.getElementById('athleteNome').value = ''
   document.getElementById('athleteNumero').value = ''
   document.getElementById('athleteAno').value = ''
@@ -1912,8 +1931,12 @@ async function editAthlete(athleteId) {
   document.getElementById('athleteEntrada').value = inscricao.entrada_em ?? ''
   preencherPosicoes(inscricao.posicoes)
   preencherContacto(null)
-  // Até se saber se pode ver o contacto, os campos ficam escondidos.
+  // Até se saber se pode alterar a pessoa e ver o contacto, o nome e o ano
+  // ficam bloqueados e os campos do EE escondidos.
   mostrarContacto(false, false)
+  document.getElementById('athleteNome').disabled = true
+  document.getElementById('athleteAno').disabled = true
+  document.getElementById('athletePessoaNota').style.display = 'none'
   document.getElementById('athleteContactoNota').textContent = 'A carregar…'
   const guardar = document.getElementById('athleteFormGuardar')
   guardar.disabled = true
@@ -1924,12 +1947,14 @@ async function editAthlete(athleteId) {
     gestaoAtletas.contacto = { podeVer, existe }
     preencherContacto(contacto)
     mostrarContacto(podeVer, existe && !contactoVazio(contacto))
+    mostrarPessoaEditavel(podeVer)
   } catch (error) {
     if (gestaoAtletas.editarId !== athleteId) return
     console.error('❌ Erro ao carregar o contacto do EE:', error.message)
     // Sem saber, não se mexe no contacto; o resto grava-se na mesma.
     gestaoAtletas.contacto = { podeVer: false, existe: false }
     mostrarContacto(false, false)
+    mostrarPessoaEditavel(false)
   } finally {
     if (gestaoAtletas.editarId === athleteId) guardar.disabled = false
   }
@@ -1938,6 +1963,7 @@ async function editAthlete(athleteId) {
 function closeAthleteForm() {
   document.getElementById('athleteFormContainer').style.display = 'none'
   gestaoAtletas.editarId = null
+  ativarBotoesAtleta()
 }
 
 async function saveAthlete(ev, outra = false) {

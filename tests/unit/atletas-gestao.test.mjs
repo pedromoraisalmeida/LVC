@@ -136,9 +136,14 @@ describe('lista', () => {
   })
 
   it('ações: treinador só Remover (ou Anular saída); o coordenador tem também Apagar', () => {
-    expect(acoesAtleta(inscricoes[1], { coordenador: false, hoje: HOJE })).toEqual(['remover'])
-    expect(acoesAtleta(inscricoes[3], { coordenador: false, hoje: HOJE })).toEqual(['anular'])
-    expect(acoesAtleta(inscricoes[1], { coordenador: true, hoje: HOJE })).toEqual(['remover', 'apagar'])
+    expect(acoesAtleta(inscricoes[1], { coordenador: false })).toEqual(['remover'])
+    expect(acoesAtleta(inscricoes[3], { coordenador: false })).toEqual(['anular'])
+    expect(acoesAtleta(inscricoes[1], { coordenador: true })).toEqual(['remover', 'apagar'])
+  })
+
+  it('a saída marcada para hoje ou para o futuro também se anula (data errada)', () => {
+    expect(acoesAtleta({ ...inscricoes[1], saida_em: HOJE }, { coordenador: false })).toEqual(['anular'])
+    expect(acoesAtleta({ ...inscricoes[1], saida_em: '2027-01-31' }, { coordenador: true })).toEqual(['anular', 'apagar'])
   })
 
   it('etiquetas: saída e entrada futura', () => {

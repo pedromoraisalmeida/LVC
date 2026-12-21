@@ -120,6 +120,11 @@ test.describe('Gestão de atletas', () => {
     await expect(page.locator('#athleteContactoNota')).toBeVisible()
     await expect(page.locator('#athleteContactoNota')).toContainText('só estão disponíveis')
     await expect(page.locator('#athleteFormContainer')).not.toContainText('null')
+    // Nome e ano só de leitura (mesma regra), com a nota; a inscrição edita-se
+    await expect(page.locator('#athleteNome')).toBeDisabled()
+    await expect(page.locator('#athleteAno')).toBeDisabled()
+    await expect(page.locator('#athletePessoaNota')).toContainText('Podes corrigir a inscrição')
+    await expect(page.locator('#athleteNumero')).toBeEnabled()
     await page.locator('#athleteFormContainer').getByRole('button', { name: 'Cancelar' }).click()
 
     // Voltar regressa ao dashboard
