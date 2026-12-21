@@ -14,6 +14,8 @@ export const POSICOES = [
   { codigo: 'central', rotulos: { neutro: 'Central', f: 'Central', m: 'Central' } },
   { codigo: 'zona_4', rotulos: { neutro: 'Zona 4', f: 'Zona 4', m: 'Zona 4' } },
   { codigo: 'libero', rotulos: { neutro: 'Líbero', f: 'Líbero', m: 'Líbero' } },
+  // Desde a migração 20261221120000_posicao_universal
+  { codigo: 'universal', rotulos: { neutro: 'Universal', f: 'Universal', m: 'Universal' } },
 ]
 
 export const CODIGOS_POSICAO = POSICOES.map(p => p.codigo)

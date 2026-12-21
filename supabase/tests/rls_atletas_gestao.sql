@@ -1,11 +1,13 @@
 -- =============================================================================
 -- Testes da tarefa 3.4 (gestão de atletas e inscrições): função
--- criar_atleta_inscrita, edição/remoção/anulação da saída pelo treinador e
--- trigger que impede apagar atletas com presenças registadas.
+-- criar_atleta_inscrita, edição/remoção/anulação da saída pelo treinador,
+-- trigger que impede apagar atletas com presenças registadas e posição
+-- universal.
 -- =============================================================================
 -- Como correr: colar o ficheiro TODO no SQL Editor do LVC-dev e carregar em Run
 -- (ou: psql "$DEV_DB_URL" -f supabase/tests/rls_atletas_gestao.sql), depois de
--- aplicar a migração 20261221100000_gestao_atletas.
+-- aplicar as migrações 20261221100000_gestao_atletas e (teste 9)
+-- 20261221120000_posicao_universal.
 -- Resultado: uma tabela com uma linha por teste (✅ passou / ❌ falhou, com o
 -- detalhe do erro) e uma última linha com o resumo.
 --
@@ -429,6 +431,57 @@ begin
     if v_num <> 1 then v_falhas := v_falhas || 'A deixou de ver o nome da atleta que saiu'::text; end if;
     if public.can_edit_athlete(v_gt2) then v_falhas := v_falhas || 'can_edit_athlete verdadeiro para quem saiu'::text; end if;
     if not public.can_edit_athlete(v_gt3) then v_falhas := v_falhas || 'can_edit_athlete falso para a em vigor'::text; end if;
+    reset role;
+
+    if cardinality(v_falhas) > 0 then
+      raise exception using errcode = 'LVC01', message = array_to_string(v_falhas, '; ');
+    end if;
+    raise exception using errcode = 'LVC00';
+  exception
+    when sqlstate 'LVC00' then resultado := c_ok; detalhe := null; v_passou := v_passou + 1;
+    when others then resultado := c_falha; detalhe := sqlerrm;
+  end;
+  v_total := v_total + 1; return next;
+
+  -- ---------------------------------------------------------------------------
+  n := 9; teste := 'posição universal (migração 20261221120000): aceite pelo CHECK, ordenada depois do líbero, um só CHECK nas posições; códigos desconhecidos continuam recusados';
+  begin
+    perform pg_temp._cenario_gestao();
+    v_falhas := '{}';
+
+    select count(*) into v_num from pg_constraint
+    where conrelid = 'public.athlete_teams'::regclass and contype = 'c'
+      and pg_get_constraintdef(oid) like '%posicoes%';
+    if v_num <> 1 then v_falhas := v_falhas || format('%s CHECKs sobre posicoes (esperado 1)', v_num); end if;
+
+    perform pg_temp._como(v_a);
+    -- Criar pela função (como a interface), com repetidos e fora de ordem
+    v_id := public.criar_atleta_inscrita(p_nome => 'RLS Gest Universal', p_team_id => v_g1,
+                                         p_posicoes => array['universal', 'libero', 'central', 'universal']);
+    select posicoes into v_pos from public.athlete_teams where athlete_id = v_id and team_id = v_g1;
+    if v_pos is distinct from array['central', 'libero', 'universal'] then
+      v_falhas := v_falhas || format('criar: posições %s (esperado {central,libero,universal})', v_pos);
+    end if;
+
+    -- Editar uma inscrição existente para só universal
+    update public.athlete_teams set posicoes = array['universal'] where athlete_id = v_gt1 and team_id = v_g1;
+    select posicoes into v_pos from public.athlete_teams where athlete_id = v_gt1 and team_id = v_g1;
+    if v_pos is distinct from array['universal'] then v_falhas := v_falhas || format('editar: posições %s', v_pos); end if;
+
+    -- Todas as posições, pela ordem da lista
+    update public.athlete_teams
+    set posicoes = array['universal', 'zona_4', 'distribuidora', 'libero', 'oposta', 'central']
+    where athlete_id = v_gt3 and team_id = v_g1;
+    select posicoes into v_pos from public.athlete_teams where athlete_id = v_gt3 and team_id = v_g1;
+    if v_pos is distinct from array['distribuidora', 'oposta', 'central', 'zona_4', 'libero', 'universal'] then
+      v_falhas := v_falhas || format('ordem: %s', v_pos);
+    end if;
+
+    begin
+      update public.athlete_teams set posicoes = array['universal', 'ponta'] where athlete_id = v_gt1 and team_id = v_g1;
+      v_falhas := v_falhas || 'aceitou a posição "ponta"'::text;
+    exception when check_violation then null;
+    end;
     reset role;
 
     if cardinality(v_falhas) > 0 then

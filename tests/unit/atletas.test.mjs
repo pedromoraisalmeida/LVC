@@ -13,6 +13,7 @@ describe('formatarPosicoes', () => {
   it('usa os nomes da lista fixa, pela ordem dada', () => {
     expect(formatarPosicoes(['central', 'zona_4'])).toBe('Central, Zona 4')
     expect(formatarPosicoes(['libero'])).toBe('Líbero')
+    expect(formatarPosicoes(['libero', 'universal'])).toBe('Líbero, Universal')
   })
 
   it('vazio sem posições; códigos desconhecidos ficam como estão', () => {
@@ -21,8 +22,8 @@ describe('formatarPosicoes', () => {
     expect(formatarPosicoes(['ponta'])).toBe('ponta')
   })
 
-  it('a lista tem as 5 posições da base de dados', () => {
-    expect(POSICOES.map(p => p.codigo)).toEqual(['distribuidora', 'oposta', 'central', 'zona_4', 'libero'])
+  it('a lista tem as 6 posições da base de dados, pela ordem do trigger (universal depois do líbero)', () => {
+    expect(POSICOES.map(p => p.codigo)).toEqual(['distribuidora', 'oposta', 'central', 'zona_4', 'libero', 'universal'])
   })
 })
 
@@ -39,11 +40,12 @@ describe('rótulos das posições por escalão (3.4)', () => {
     expect(formatarPosicoes(['distribuidora', 'oposta'], 'seniores_m')).toBe('Distribuidor, Oposto')
   })
 
-  it('Central, Zona 4 e Líbero são iguais em todos; os códigos não mudam', () => {
+  it('Central, Zona 4, Líbero e Universal são iguais em todos; os códigos não mudam', () => {
     for (const escalao of ['juvenis', 'seniores_f', 'seniores_m']) {
       expect(nomePosicao('central', escalao)).toBe('Central')
       expect(nomePosicao('zona_4', escalao)).toBe('Zona 4')
       expect(nomePosicao('libero', escalao)).toBe('Líbero')
+      expect(nomePosicao('universal', escalao)).toBe('Universal')
     }
     expect(nomePosicao('ponta', 'seniores_f')).toBe('ponta')
   })

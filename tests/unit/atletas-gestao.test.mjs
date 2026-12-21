@@ -44,6 +44,11 @@ describe('validarAtleta', () => {
     expect(r.valores.contacto).toEqual({ ee_nome: null, ee_telefone: null, ee_email: null })
   })
 
+  it('aceita a posição universal e ordena-a depois do líbero', () => {
+    expect(validar({ posicoes: ['universal', 'libero', 'central'] }).valores.posicoes)
+      .toEqual(['central', 'libero', 'universal'])
+  })
+
   it('o número 0 é válido', () => {
     expect(validar({ numero: '0' }).valores.numero).toBe(0)
   })

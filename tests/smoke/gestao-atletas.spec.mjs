@@ -146,6 +146,9 @@ test.describe('Gestão de atletas', () => {
       await page.locator('#novaAtletaBtn').click()
       await expect(page.locator('#athleteFormTitle')).toHaveText('Nova atleta')
       await expect(page.locator('#athleteEntrada')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+      // Botões das posições, pela ordem da lista (Universal depois do Líbero)
+      await expect(page.locator('#athletePosicoes .posicao-opcao')).toHaveText(
+        ['Distribuidor/a', 'Oposto/a', 'Central', 'Zona 4', 'Líbero', 'Universal'])
       await preencher(page, {
         nome: nome1, numero: 98, ano: 2011, posicoes: ['Distribuidor/a', 'Zona 4'], entrada: dia(-10),
         ee: { nome: 'EE Tmp', telefone: '912 345 678', email: 'ee.tmp@example.invalid' },
