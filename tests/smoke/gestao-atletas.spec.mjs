@@ -56,6 +56,8 @@ async function abrirAtletas(page, nomeEquipa) {
 }
 
 const linhaAtleta = (page, nome) => linhaDaLista(page, '#atletasListContainer', nome)
+// Partes da 2.ª linha. Usar com expect.poll: a lista volta a ser desenhada
+// depois de gravar, de forma assíncrona.
 const metaDe = async (linha) => (await linha.locator('.item-meta-parte').allTextContents()).map(t => t.trim())
 
 /** Preenche o formulário de atleta (que já tem de estar aberto). */
@@ -93,8 +95,8 @@ test.describe('Gestão de atletas', () => {
 
     // E2E Teste é Juvenis: rótulos neutros
     const um = linhaAtleta(page, SEED.atletaUm.nome)
-    expect(await metaDe(um)).toEqual(['#1', 'Distribuidor/a', ''])
-    expect(await metaDe(linhaAtleta(page, 'Atleta Teste Dois'))).toEqual(['#2', 'Oposto/a', ''])
+    await expect.poll(() => metaDe(um)).toEqual(['#1', 'Distribuidor/a', ''])
+    await expect.poll(() => metaDe(linhaAtleta(page, 'Atleta Teste Dois'))).toEqual(['#2', 'Oposto/a', ''])
     expect(await acoesDaLinha(um)).toEqual(['Remover'])
 
     // A que saiu só aparece com "Mostrar as que saíram"
@@ -156,7 +158,7 @@ test.describe('Gestão de atletas', () => {
       await expect(page.locator('#athleteNome')).toHaveValue('')
       await expect(page.locator('#athleteNumero')).toHaveValue('')
       await expect(page.locator('#athletePosicoes input:checked')).toHaveCount(0)
-      expect(await metaDe(linhaAtleta(page, nome1))).toEqual(['#98', 'Distribuidor/a, Zona 4', '2011'])
+      await expect.poll(() => metaDe(linhaAtleta(page, nome1))).toEqual(['#98', 'Distribuidor/a, Zona 4', '2011'])
 
       // Número repetido: mensagem traduzida, nada criado
       await preencher(page, { nome: nome2, numero: 98 })
@@ -166,7 +168,7 @@ test.describe('Gestão de atletas', () => {
       await preencher(page, { numero: 97 })
       await page.locator('#athleteFormGuardar').click()
       await expect(page.locator('#athleteFormContainer')).toBeHidden()
-      expect(await metaDe(linhaAtleta(page, nome2))).toEqual(['#97', '', ''])
+      await expect.poll(() => metaDe(linhaAtleta(page, nome2))).toEqual(['#97', '', ''])
 
       // Editar: número e posições; o contacto do EE vem preenchido
       await abrirEdicao(page, nome1)
@@ -175,10 +177,10 @@ test.describe('Gestão de atletas', () => {
       await page.locator('#athleteFormGuardar').click()
       await expect(page.locator('#athleteFormContainer')).toBeHidden()
       await expect(page.locator('#atletasMensagem')).toContainText(`${nome1} atualizada.`)
-      expect(await metaDe(linhaAtleta(page, nome1))).toEqual(['#96', 'Distribuidor/a, Líbero', '2011'])
+      await expect.poll(() => metaDe(linhaAtleta(page, nome1))).toEqual(['#96', 'Distribuidor/a, Líbero', '2011'])
 
       // Remover = saída (ontem): sai da lista e o contacto deixa de estar visível
-      await clicarAcao(linhaAtleta(page, nome1), 'Remover')
+      await clicarAcao(linhaAtleta(page, nome1), `Remover ${nome1}`)
       await expect(page.locator('#removeAthleteFormContainer')).toBeVisible()
       await expect(page.locator('#removeAthleteSaida')).toHaveValue(dia(0))
       await page.locator('#removeAthleteSaida').fill(dia(-1))
@@ -196,7 +198,7 @@ test.describe('Gestão de atletas', () => {
 
       // Anular a saída: volta a contar (a confirmação é aceite)
       page.once('dialog', d => d.accept())
-      await clicarAcao(linhaAtleta(page, nome1), 'Anular saída')
+      await clicarAcao(linhaAtleta(page, nome1), `Anular a saída de ${nome1}`)
       await expect(page.locator('#atletasMensagem')).toContainText(`Saída de ${nome1} anulada.`)
       await page.locator('#atletasMostrarSaidas').uncheck()
       await expect(linhaAtleta(page, nome1)).toHaveCount(1)
@@ -204,7 +206,10 @@ test.describe('Gestão de atletas', () => {
 
       // O treinador não tem "Apagar"
       expect(await acoesDaLinha(linhaAtleta(page, nome1))).toEqual(['Remover'])
-      expect(erros).toEqual([])
+      // Só os erros do número repetido, provocado de propósito acima (o
+      // browser regista o 409 e a app o erro original)
+      const esperado = /status of 409|athlete_teams_numero_key/
+      expect(erros.filter(e => !esperado.test(e))).toEqual([])
     } finally {
       expect(await limpar(coord)).toBeNull()
       await coord.close()
@@ -239,7 +244,7 @@ test.describe('Gestão de atletas', () => {
       expect(await acoesDaLinha(um)).toEqual(['Remover', 'Apagar'])
       let mensagem = ''
       page.once('dialog', d => { mensagem = d.message(); d.dismiss() })
-      await clicarAcao(um, 'Apagar')
+      await clicarAcao(um, `Apagar ${SEED.atletaUm.nome}`)
       await expect.poll(() => mensagem).toContain('presenças registadas')
       expect(mensagem).toContain('«Remover»')
       await expect(page.locator('#removeAthleteFormContainer')).toBeHidden()
@@ -262,7 +267,7 @@ test.describe('Gestão de atletas', () => {
       const engano = linhaAtleta(page, nome)
       await expect(engano).toHaveCount(1)
       page.once('dialog', d => d.accept())
-      await clicarAcao(engano, 'Apagar')
+      await clicarAcao(engano, `Apagar ${nome}`)
       await expect(page.locator('#atletasMensagem')).toContainText(`${nome} apagada.`)
       await expect(engano).toHaveCount(0)
 
@@ -309,7 +314,7 @@ test.describe('Gestão de atletas', () => {
       await preencher(page, { nome, numero: 5, posicoes: ['Distribuidora', 'Oposta'] })
       await page.locator('#athleteFormGuardar').click()
       await expect(page.locator('#athleteFormContainer')).toBeHidden()
-      expect(await metaDe(linhaAtleta(page, nome))).toEqual(['#5', 'Distribuidora, Oposta', ''])
+      await expect.poll(() => metaDe(linhaAtleta(page, nome))).toEqual(['#5', 'Distribuidora, Oposta', ''])
     } finally {
       expect(await limpar(coord)).toBeNull()
       await coord.close()
