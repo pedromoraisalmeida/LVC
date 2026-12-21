@@ -36,8 +36,6 @@ const ECRAS = [
   {
     id: 'attendanceReportScreen',
     abrir: (page) => page.locator('.action-btn', { hasText: 'Assiduidade' }).click(),
-    // O relatório fica com "Carregando gráfico..." até se gerar: não se espera por ele.
-    semEsperarCarregamento: true,
   },
 ]
 

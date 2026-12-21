@@ -3,6 +3,7 @@
 // inline (onclick, onsubmit, ...) são expostas em window no fim do ficheiro.
 import { supabaseClient } from './src/supabase.js'
 import { calculatePeriodDates } from './src/relatorio/periodos.js'
+import { nivelAssiduidade, porAtleta, totais } from './src/relatorio/estatisticas.js'
 import { escapeHtml, jsArg } from './src/ui/escape.js'
 import { aplicarPesquisas, instalarListas, linhaLista, listaHtml } from './src/ui/lista.js'
 import {
@@ -1931,6 +1932,13 @@ let reportData = {
 async function showAttendanceReport() {
   showScreen('attendanceReportScreen')
 
+  // Não mostrar os números de uma consulta anterior
+  reportData.attendances = []
+  for (const id of ['kpiAverage', 'kpiPresent', 'kpiAbsent', 'kpiJustified']) {
+    document.getElementById(id).textContent = '-'
+  }
+  document.getElementById('relatorioAtletas').innerHTML = '<p class="loading">Escolhe uma equipa</p>'
+
   // Preencher dropdown de equipas
   const teamSelect = document.getElementById('reportTeam')
   teamSelect.innerHTML = '<option value="">Escolhe equipa...</option>'
@@ -1961,14 +1969,14 @@ async function loadAttendanceReport() {
       return
     }
 
-
     reportData.teamId = teamId
     reportData.period = period
 
     // Calcular datas do período
     const dates = calculatePeriodDates(period)
 
-    // Buscar dados de assiduidade
+    // O !inner faz dos filtros em events filtros das presenças: sem ele, o
+    // PostgREST só esvazia o evento embutido e devolve a presença na mesma.
     const { data, error } = await supabaseClient
       .from('attendances')
       .select(`
@@ -1976,10 +1984,8 @@ async function loadAttendanceReport() {
         athlete_id,
         event_id,
         status,
-        justification_id,
         athletes:athlete_id (id, nome),
-        events:event_id (id, data, tipo, team_id),
-        justifications:justification_id (id, tipo, descricao)
+        events:event_id!inner (id, data, tipo, team_id)
       `)
       .eq('events.team_id', teamId)
       .gte('events.data', dates.start)
@@ -1987,12 +1993,12 @@ async function loadAttendanceReport() {
 
     if (error) throw error
 
-    reportData.attendances = data || []
+    // Uma resposta antiga não pode sobrepor-se à da escolha atual
+    if (document.getElementById('reportTeam').value !== teamId ||
+        document.getElementById('reportPeriod').value !== period) return
 
-    // Calcular estatísticas e renderizar
-    calculateStats()
-    renderChart()
-    renderTable()
+    reportData.attendances = data || []
+    renderAttendanceReport()
 
   } catch (error) {
     console.error('❌ Erro ao carregar assiduidade:', error)
@@ -2000,174 +2006,47 @@ async function loadAttendanceReport() {
   }
 }
 
-// Calcular estatísticas
-function calculateStats() {
-  try {
-    if (!reportData.attendances || reportData.attendances.length === 0) {
-      document.getElementById('kpiAverage').textContent = '0'
-      document.getElementById('kpiPresent').textContent = '0'
-      document.getElementById('kpiAbsent').textContent = '0'
-      document.getElementById('kpiJustified').textContent = '0'
-      return
-    }
+// KPIs e lista por atleta (lista compacta)
+function renderAttendanceReport() {
+  const t = totais(reportData.attendances)
+  document.getElementById('kpiAverage').textContent = `${t.media}%`
+  document.getElementById('kpiPresent').textContent = t.presencas
+  document.getElementById('kpiAbsent').textContent = t.faltas
+  document.getElementById('kpiJustified').textContent = t.justificadas
 
-    const present = reportData.attendances.filter(a => a.status === 'confirmado').length
-    const absent = reportData.attendances.filter(a => a.status === 'falta').length
-    const justified = reportData.attendances.filter(a => a.status === 'justificado').length
-    const total = reportData.attendances.length
-    const average = total > 0 ? Math.round((present / total) * 100) : 0
-
-
-    document.getElementById('kpiAverage').textContent = average
-    document.getElementById('kpiPresent').textContent = present
-    document.getElementById('kpiAbsent').textContent = absent
-    document.getElementById('kpiJustified').textContent = justified
-
-  } catch (error) {
-    console.error('Erro ao calcular stats:', error)
+  const container = document.getElementById('relatorioAtletas')
+  const atletas = porAtleta(reportData.attendances)
+  if (atletas.length === 0) {
+    container.innerHTML = '<p class="loading">Sem marcações neste período</p>'
+    return
   }
-}
 
-// Renderizar gráfico de barras
-function renderChart() {
-  try {
-    if (!reportData.attendances || reportData.attendances.length === 0) {
-      document.getElementById('chartContainer').innerHTML = '<p class="loading">Sem dados para este período</p>'
-      return
-    }
-
-    // Agrupar por jogador
-    const playerStats = {}
-
-    reportData.attendances.forEach(att => {
-      const athleteName = att.athletes?.nome || 'Desconhecido'
-
-      if (!playerStats[athleteName]) {
-        playerStats[athleteName] = { present: 0, absent: 0, justified: 0, total: 0 }
-      }
-
-      if (att.status === 'confirmado') playerStats[athleteName].present++
-      else if (att.status === 'falta') playerStats[athleteName].absent++
-      else if (att.status === 'justificado') playerStats[athleteName].justified++
-
-      playerStats[athleteName].total++
+  const linhas = atletas.map(a => {
+    const nivel = nivelAssiduidade(a.percentagem)
+    return linhaLista({
+      titulo: a.nome,
+      etiquetas: [{ texto: `${a.percentagem}%`, classe: `assiduidade-${nivel}` }],
+      meta: [
+        {
+          html: `<span class="barra-assiduidade" role="img" aria-label="${a.percentagem}% de assiduidade"><span class="barra-assiduidade-fill assiduidade-${nivel}" style="width: ${a.percentagem}%"></span></span>`,
+          classe: 'parte-barra',
+        },
+        { texto: `✅ ${a.presencas}`, classe: 'parte-presencas' },
+        { texto: `❌ ${a.faltas}`, classe: 'parte-faltas' },
+        { texto: `📝 ${a.justificadas}`, classe: 'parte-justificadas' },
+      ],
+      atributos: { 'data-athlete-id': a.athleteId },
     })
+  })
 
-    // Ordenar por percentagem (decrescente)
-    const sorted = Object.entries(playerStats)
-      .map(([name, stats]) => ({
-        name,
-        percentage: Math.round((stats.present / stats.total) * 100),
-        ...stats
-      }))
-      .sort((a, b) => b.percentage - a.percentage)
-
-
-    // Renderizar barras
-    let html = '<div class="chart-bars-wrapper">'
-    sorted.forEach((athlete, index) => {
-      const fillClass = athlete.percentage >= 80 ? 'high' : athlete.percentage >= 60 ? 'medium' : 'low'
-      const delay = index * 50 // Animação em cascata
-
-      html += `
-        <div class="chart-bar" style="animation-delay: ${delay}ms;">
-          <div class="chart-bar-label">
-            <span class="player-name">${escapeHtml(athlete.name)}</span>
-            <span class="player-stats">${athlete.present}✅ ${athlete.absent}❌ ${athlete.justified}📝</span>
-          </div>
-          <div class="chart-bar-container">
-            <div class="chart-bar-fill ${fillClass}" style="width: ${athlete.percentage}%; animation-delay: ${delay}ms;">
-              <span class="chart-bar-value">${athlete.percentage}%</span>
-            </div>
-          </div>
-        </div>
-      `
-    })
-    html += '</div>'
-
-    document.getElementById('chartContainer').innerHTML = html || '<p class="loading">Sem dados</p>'
-
-  } catch (error) {
-    console.error('Erro ao renderizar gráfico:', error)
-  }
-}
-
-// Renderizar tabela
-function renderTable() {
-  try {
-    if (!reportData.attendances || reportData.attendances.length === 0) {
-      document.getElementById('attendanceTableContainer').innerHTML = '<p class="loading">Sem dados para este período</p>'
-      return
-    }
-
-    // Agrupar por atleta
-    const playerStats = {}
-
-    reportData.attendances.forEach(att => {
-      const athleteName = att.athletes?.nome || 'Desconhecido'
-
-      if (!playerStats[athleteName]) {
-        playerStats[athleteName] = { present: 0, absent: 0, justified: 0, total: 0, lastEvent: null }
-      }
-
-      if (att.status === 'confirmado') playerStats[athleteName].present++
-      else if (att.status === 'falta') playerStats[athleteName].absent++
-      else if (att.status === 'justificado') playerStats[athleteName].justified++
-
-      playerStats[athleteName].total++
-      if (!playerStats[athleteName].lastEvent) {
-        playerStats[athleteName].lastEvent = att.events?.tipo || 'N/A'
-      }
-    })
-
-    // Converter para array e ordenar
-    const sorted = Object.entries(playerStats)
-      .map(([name, stats]) => ({
-        name,
-        percentage: Math.round((stats.present / stats.total) * 100),
-        ...stats
-      }))
-      .sort((a, b) => b.percentage - a.percentage)
-
-    // Renderizar tabela
-    let html = `
-      <table>
-        <thead>
-          <tr>
-            <th>Jogador</th>
-            <th>Assiduidade</th>
-            <th>Presenças</th>
-            <th>Faltas</th>
-            <th>Justificadas</th>
-            <th>Último Evento</th>
-          </tr>
-        </thead>
-        <tbody>
-    `
-
-    sorted.forEach(athlete => {
-      html += `
-        <tr>
-          <td data-label="Jogador">${escapeHtml(athlete.name)}</td>
-          <td data-label="Assiduidade"><span class="attendance-percentage">${athlete.percentage}%</span></td>
-          <td data-label="Presenças"><span class="attendance-status-badge present">✅ ${athlete.present}</span></td>
-          <td data-label="Faltas"><span class="attendance-status-badge absent">❌ ${athlete.absent}</span></td>
-          <td data-label="Justificadas"><span class="attendance-status-badge justified">📝 ${athlete.justified}</span></td>
-          <td data-label="Último Evento">${escapeHtml(athlete.lastEvent)}</td>
-        </tr>
-      `
-    })
-
-    html += `
-        </tbody>
-      </table>
-    `
-
-    document.getElementById('attendanceTableContainer').innerHTML = html
-
-  } catch (error) {
-    console.error('Erro ao renderizar tabela:', error)
-  }
+  container.innerHTML = listaHtml({
+    id: 'listaAssiduidade',
+    linhas,
+    nomes: ['atleta', 'atletas'],
+    rotuloPesquisa: 'Pesquisar atleta',
+    colunas: 'minmax(0, 1.5fr) minmax(0, 2fr) 4.5rem 4.5rem 4.5rem 4rem',
+  })
+  aplicarPesquisas(container)
 }
 
 // Exportar para Excel (placeholder por agora)
