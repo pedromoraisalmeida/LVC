@@ -199,6 +199,9 @@ Notas para todas as fases:
 | 3.5 | Visão do coordenador: treinadores e atletas de todas as equipas, com filtros; histórico da atleta | Lista filtrável por época, equipa e escalão | Os filtros funcionam no telemóvel |
 | 3.6 | Nova época (criada pelo coordenador no arranque da época, A8): copiar equipas para a época seguinte (com `equipa_anterior_id`) e passar atletas de escalão | As inscrições novas não alteram as antigas | Criar 2027/28 a partir de 2026/27 no dev |
 | 3.7 | Fecho de época: `anonimizar_atletas_saidas` (só depois da validação da A5 com a direção) | Testes SQL: o contacto do EE é apagado e o nome anonimizado, as presenças mantêm-se | Correr no dev sobre dados de teste |
+| 3.8 | **Pendente, antes da época 2027/28.** Inscrever uma atleta *existente* noutra equipa (A7), em vez de criar uma pessoa nova: no ecrã Atletas ("Inscrever atleta existente", com pesquisa por nome e ano) e na importação por CSV (nas possíveis duplicadas, a opção "Inscrever a existente nesta equipa"). Precisa de uma forma de inscrever sem criar a pessoa (hoje `criar_atleta_inscrita` cria sempre uma) e de decidir o que acontece ao contacto do EE | A mesma pessoa fica com 2 inscrições, sem duplicar `athletes`; as presenças e a % continuam por equipa | Inscrever a Atleta Dupla numa 3.ª equipa pelo ecrã e pelo CSV |
+
+Fora da numeração: importação de atletas por CSV (coordenador e super_admin; PR `feat/importar-atletas`). As possíveis duplicadas ficam de fora ou são criadas como pessoa nova ("Importar mesmo assim") até à 3.8.
 
 ### Fase 4 — Calendário
 | # | PR | Feito quando | Testar no preview |

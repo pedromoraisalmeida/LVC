@@ -42,6 +42,14 @@ const ECRAS = [
     },
   },
   {
+    // Importar atletas por CSV: a partir do ecrã Equipas
+    id: 'importAthletesScreen',
+    abrir: async (page) => {
+      await page.locator('#teamsMgmtBtn').click()
+      await page.locator('#importarDeEquipasBtn').click()
+    },
+  },
+  {
     id: 'attendanceReportScreen',
     abrir: (page) => page.locator('.action-btn', { hasText: 'Assiduidade' }).click(),
   },

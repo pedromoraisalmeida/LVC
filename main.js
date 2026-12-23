@@ -34,6 +34,10 @@ import {
   textoConfirmarApagar, validarAtleta,
 } from './src/atletas/gestao.js'
 import {
+  AVISO_APAGAR_FICHEIRO, COLUNAS_PREVIA, aImportar, bloqueioDuplicada, carregarPessoas, classificarLinhas,
+  contarItens, equipasParaImportar, lerFicheiro, linhaImportacao, modeloCsv, nAtletas, notaLeitura,
+} from './src/atletas/importacao.js'
+import {
   PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, ordenarContas,
   outroPapel, papeisGeriveis,
 } from './src/utilizadores/contas.js'
@@ -1695,6 +1699,7 @@ function showScreen(screenId) {
       'managementScreen',
       'teamsManagementScreen',
       'athletesScreen',
+      'importAthletesScreen',
       'eventsManagementScreen',
       'attendanceReportScreen'
     ]
@@ -1790,6 +1795,9 @@ async function loadAthletes(aviso) {
     if (typeof aviso === 'string') mostrarMensagemAtletas(aviso)
     // Numa equipa arquivada não se inscrevem atletas (trigger da 2.3).
     document.getElementById('novaAtletaBtn').style.display = equipa.estado === 'arquivada' ? 'none' : ''
+    // Importar por CSV: só coordenador e super_admin, e não em equipas arquivadas.
+    document.getElementById('importarAtletasBtn').style.display =
+      gestaoAtletas.coordenador && equipa.estado !== 'arquivada' ? '' : 'none'
     renderAthletes()
   } catch (error) {
     if (pedido !== gestaoAtletas.pedido) return
@@ -2444,6 +2452,304 @@ function renderAttendanceReport() {
   aplicarPesquisas(container)
 }
 
+// ============= IMPORTAR ATLETAS POR CSV (coordenador e super_admin) =============
+// O ficheiro é lido só no browser (src/atletas/importacao.js). Cada linha é
+// classificada (nova, possível duplicada, com erro) e nada é gravado até
+// confirmar; depois grava-se linha a linha com criarAtletaInscrita. Os dados
+// do ficheiro ficam só em memória e são limpos no fim e ao sair do ecrã.
+
+const importacao = {
+  equipas: [],
+  origem: 'equipas',      // 'equipas' | 'atletas' (para o Voltar)
+  origemAtletas: null,    // origem do ecrã Atletas, para lá voltar
+  ficheiro: null,         // { nome, codificacao, separador, linhas }
+  contexto: null,         // { teamId, numerosOcupados, pessoas }
+  itens: [],
+  escolhidas: new Set(),  // linhas duplicadas a importar mesmo assim
+  aGravar: false,
+  pedido: 0,
+}
+
+function limparImportacao() {
+  importacao.ficheiro = null
+  importacao.contexto = null
+  importacao.itens = []
+  importacao.escolhidas = new Set()
+  importacao.pedido++
+  const input = document.getElementById('importarFicheiro')
+  if (input) input.value = ''
+  document.getElementById('importarPrevia').innerHTML = ''
+  document.getElementById('importarBarra').style.display = 'none'
+  mostrarErroJanela('importarErro', '')
+}
+
+function equipaDaImportacao() {
+  const id = document.getElementById('importarEquipa').value
+  return importacao.equipas.find(e => e.id === id) ?? null
+}
+
+async function showImportAthletes(teamId, origem = 'equipas') {
+  // Limpa e bloqueia antes de qualquer espera: um ficheiro escolhido antes de
+  // as equipas chegarem seria apagado a seguir.
+  limparImportacao()
+  const select = document.getElementById('importarEquipa')
+  const input = document.getElementById('importarFicheiro')
+  select.innerHTML = '<option value="">A carregar…</option>'
+  select.disabled = true
+  input.disabled = true
+  document.getElementById('importarResumo').style.display = 'none'
+  document.getElementById('importarResumo').innerHTML = ''
+  document.getElementById('importarPassos').style.display = ''
+  if (!PAPEIS_GESTAO.includes(await meuPapel())) {
+    await showDashboard()
+    return
+  }
+  importacao.origem = origem
+  importacao.origemAtletas = origem === 'atletas' ? gestaoAtletas.origem : null
+  showScreen('importAthletesScreen')
+  try {
+    importacao.equipas = await equipasParaImportar(supabaseClient, hojeLocal())
+  } catch (error) {
+    console.error('❌ Erro ao carregar equipas para importar:', error.message)
+    select.innerHTML = ''
+    mostrarErroJanela('importarErro', `Não foi possível carregar as equipas: ${mensagemErroEquipa(error)}`)
+    return
+  }
+  select.disabled = false
+  input.disabled = false
+  if (importacao.equipas.length === 0) {
+    select.innerHTML = '<option value="">Não há equipas por arquivar na época atual ou nas futuras</option>'
+    return
+  }
+  select.innerHTML = '<option value="">Escolhe a equipa…</option>' + importacao.equipas.map(e =>
+    `<option value="${escapeHtml(e.id)}">${escapeHtml(`${e.nome} · ${e.escalaoNome} · ${e.epoca.nome}`)}</option>`
+  ).join('')
+  select.value = importacao.equipas.some(e => e.id === teamId) ? teamId : ''
+}
+
+function showImportAthletesFromTeam() {
+  showImportAthletes(gestaoAtletas.teamId, 'atletas')
+}
+
+function goBackFromImport() {
+  if (importacao.aGravar) return
+  limparImportacao()
+  document.getElementById('importarResumo').innerHTML = ''
+  if (importacao.origem === 'atletas' && gestaoAtletas.teamId) {
+    return showAthletes(gestaoAtletas.teamId, importacao.origemAtletas ?? 'dashboard')
+  }
+  return showTeamsManagement()
+}
+
+function downloadImportTemplate() {
+  const blob = new Blob([modeloCsv()], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'modelo-atletas.csv'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function importFileChosen() {
+  const input = document.getElementById('importarFicheiro')
+  const ficheiro = input.files?.[0]
+  mostrarErroJanela('importarErro', '')
+  importacao.ficheiro = null
+  importacao.itens = []
+  importacao.escolhidas = new Set()
+  if (!ficheiro) return renderImportPreview()
+  const pedido = ++importacao.pedido
+  try {
+    const lido = lerFicheiro(new Uint8Array(await ficheiro.arrayBuffer()))
+    if (pedido !== importacao.pedido) return
+    if (!lido.ok) {
+      input.value = ''
+      mostrarErroJanela('importarErro', lido.erro)
+      return renderImportPreview()
+    }
+    importacao.ficheiro = { nome: ficheiro.name, ...lido }
+  } catch (error) {
+    if (pedido !== importacao.pedido) return
+    input.value = ''
+    mostrarErroJanela('importarErro', `Não foi possível ler o ficheiro: ${error.message}`)
+    return renderImportPreview()
+  }
+  await classificarImportacao()
+}
+
+async function importTeamChanged() {
+  importacao.escolhidas = new Set()
+  await classificarImportacao()
+}
+
+// Volta a classificar as linhas para a equipa escolhida (números ocupados e
+// atletas existentes vêm da base de dados).
+async function classificarImportacao() {
+  const equipa = equipaDaImportacao()
+  const container = document.getElementById('importarPrevia')
+  importacao.itens = []
+  if (!equipa || !importacao.ficheiro) return renderImportPreview()
+  const pedido = ++importacao.pedido
+  container.innerHTML = '<p class="loading">A verificar as linhas…</p>'
+  document.getElementById('importarBarra').style.display = 'none'
+  try {
+    if (importacao.contexto?.teamId !== equipa.id) {
+      const [inscricoes, pessoas] = await Promise.all([
+        carregarAtletasEquipa(supabaseClient, equipa.id),
+        carregarPessoas(supabaseClient, equipa.id),
+      ])
+      if (pedido !== importacao.pedido) return
+      importacao.contexto = {
+        teamId: equipa.id,
+        numerosOcupados: new Set(inscricoes.filter(i => !i.saida_em && i.numero !== null).map(i => i.numero)),
+        pessoas,
+      }
+    }
+    importacao.itens = classificarLinhas(importacao.ficheiro.linhas, {
+      anoAtual: new Date().getFullYear(),
+      entradaEm: entradaPorOmissao(equipa.epoca, hojeLocal()),
+      numerosOcupados: importacao.contexto.numerosOcupados,
+      pessoas: importacao.contexto.pessoas,
+    })
+    renderImportPreview()
+  } catch (error) {
+    if (pedido !== importacao.pedido) return
+    console.error('❌ Erro ao verificar a importação:', error.message)
+    container.innerHTML = ''
+    mostrarErroJanela('importarErro', `Não foi possível verificar as linhas: ${mensagemErroAtleta(error)}`)
+  }
+}
+
+function renderImportPreview() {
+  const container = document.getElementById('importarPrevia')
+  const barra = document.getElementById('importarBarra')
+  const { ficheiro, itens, escolhidas } = importacao
+  const equipa = equipaDaImportacao()
+  if (!ficheiro || !equipa || itens.length === 0) {
+    container.innerHTML = ficheiro && !equipa ? '<p class="form-nota">Escolhe a equipa para ver a pré-visualização.</p>' : ''
+    barra.style.display = 'none'
+    return
+  }
+  const n = contarItens(itens)
+  const seccao = (estado, titulo, nota = '') => {
+    const lista = itens.filter(i => i.estado === estado)
+    if (lista.length === 0) return ''
+    return `
+      <section class="importar-seccao" data-estado="${estado}">
+        <h3>${escapeHtml(titulo)} (${lista.length})${nota ? ` <span class="form-nota">${escapeHtml(nota)}</span>` : ''}</h3>
+        ${listaHtml({
+          id: `importar-${estado}`,
+          linhas: lista.map(i => linhaLista(linhaImportacao(i, {
+            escalao: equipa.escalao,
+            escolhida: escolhidas.has(i.linha),
+            bloqueio: bloqueioDuplicada(i, itens, escolhidas),
+          }))),
+          nomes: ['linha', 'linhas'],
+          colunas: COLUNAS_PREVIA,
+          rotuloPesquisa: 'Pesquisar no ficheiro',
+        })}
+      </section>`
+  }
+  container.innerHTML = `
+    <div class="importar-ficheiro">
+      <strong>${escapeHtml(ficheiro.nome)}</strong> · ${nAtletas(itens.length)} · para ${escapeHtml(equipa.nome)}
+      <p class="form-nota">${escapeHtml(notaLeitura(ficheiro))}</p>
+    </div>
+    <div class="importar-contagens">
+      <span class="importar-contagem nova"><strong>${n.novas}</strong> ${n.novas === 1 ? 'nova' : 'novas'}</span>
+      <span class="importar-contagem duplicada"><strong>${n.duplicadas}</strong> ${n.duplicadas === 1 ? 'possível duplicada' : 'possíveis duplicadas'}</span>
+      <span class="importar-contagem erro"><strong>${n.erros}</strong> com erros</span>
+    </div>
+    ${seccao('nova', 'Novas')}
+    ${seccao('duplicada', 'Possíveis duplicadas', 'Ficam de fora, a não ser que escolhas «Importar».')}
+    ${seccao('erro', 'Com erros', 'Não são importadas: corrige o ficheiro e carrega-o de novo.')}`
+  aplicarPesquisas(container)
+  const total = aImportar(itens, escolhidas).length
+  const botao = document.getElementById('importarConfirmar')
+  botao.textContent = total > 0 ? `Importar ${nAtletas(total)}` : 'Nada para importar'
+  botao.disabled = total === 0
+  barra.style.display = ''
+}
+
+function toggleImportDuplicate(linha) {
+  const item = importacao.itens.find(i => i.linha === linha)
+  if (!item || item.estado !== 'duplicada') return
+  if (importacao.escolhidas.has(linha)) importacao.escolhidas.delete(linha)
+  else if (!bloqueioDuplicada(item, importacao.itens, importacao.escolhidas)) importacao.escolhidas.add(linha)
+  renderImportPreview()
+}
+
+// "Importar outro ficheiro": volta ao início, com a mesma equipa e a mesma origem.
+function restartImport() {
+  limparImportacao()
+  const resumo = document.getElementById('importarResumo')
+  resumo.style.display = 'none'
+  resumo.innerHTML = ''
+  document.getElementById('importarPassos').style.display = ''
+}
+
+function cancelImport() {
+  if (importacao.aGravar) return
+  limparImportacao()
+}
+
+async function confirmImport() {
+  const equipa = equipaDaImportacao()
+  const linhas = aImportar(importacao.itens, importacao.escolhidas)
+  if (!equipa || linhas.length === 0 || importacao.aGravar) return
+  importacao.aGravar = true
+  const botao = document.getElementById('importarConfirmar')
+  const cancelar = document.querySelector('#importarBarra .btn-secondary')
+  botao.disabled = true
+  cancelar.disabled = true
+  document.getElementById('importarEquipa').disabled = true
+  document.getElementById('importarFicheiro').disabled = true
+  const criadas = []
+  const falhadas = []
+  try {
+    for (const [i, item] of linhas.entries()) {
+      botao.textContent = `A gravar ${i + 1} de ${linhas.length}…`
+      try {
+        await criarAtletaInscrita(supabaseClient, { team_id: equipa.id, ...item.valores })
+        criadas.push(item)
+      } catch (error) {
+        falhadas.push({ item, erro: mensagemErroAtleta(error, { numero: item.valores.numero }) })
+      }
+    }
+  } finally {
+    importacao.aGravar = false
+    cancelar.disabled = false
+    document.getElementById('importarEquipa').disabled = false
+    document.getElementById('importarFicheiro').disabled = false
+  }
+  const naoImportadas = importacao.itens.length - linhas.length
+  limparImportacao()
+  renderImportSummary(equipa, criadas, falhadas, naoImportadas)
+}
+
+function renderImportSummary(equipa, criadas, falhadas, naoImportadas) {
+  document.getElementById('importarPassos').style.display = 'none'
+  const resumo = document.getElementById('importarResumo')
+  const falhas = falhadas.length === 0 ? '' : `
+    <p class="importar-resumo-falhas">⚠ ${falhadas.length === 1 ? '1 linha não foi gravada' : `${falhadas.length} linhas não foram gravadas`}:</p>
+    <ul class="importar-falhas">
+      ${falhadas.map(({ item, erro }) => `<li>Linha ${Number(item.linha)} · ${escapeHtml(item.nome)} · ${escapeHtml(erro)}</li>`).join('')}
+    </ul>`
+  resumo.innerHTML = `
+    <p class="success">✅ ${criadas.length === 1 ? '1 atleta criada' : `${criadas.length} atletas criadas`} em ${escapeHtml(equipa.nome)} (${escapeHtml(equipa.escalaoNome)} · ${escapeHtml(equipa.epoca.nome)}).</p>
+    ${naoImportadas > 0 ? `<p class="form-nota">${naoImportadas === 1 ? '1 linha ficou de fora' : `${naoImportadas} linhas ficaram de fora`} (duplicadas ou com erros).</p>` : ''}
+    ${falhas}
+    <p class="importar-aviso-ficheiro" role="note">🔒 ${escapeHtml(AVISO_APAGAR_FICHEIRO)}</p>
+    <div class="form-actions">
+      <button type="button" class="btn-primary" onclick="showAthletes(${jsArg(equipa.id)}, 'equipas')">Ver atletas da equipa</button>
+      <button type="button" class="btn-secondary" onclick="restartImport()">Importar outro ficheiro</button>
+    </div>`
+  resumo.style.display = ''
+}
+
 // Exportar para Excel (placeholder por agora)
 window.exportToExcel = function() {
   alert('📥 Exportação para Excel - Em desenvolvimento!')
@@ -2456,6 +2762,16 @@ window.exportToExcel = function() {
 // tests/smoke/build.spec.mjs falha se faltar alguma).
 Object.assign(window, {
   addCoach,
+  cancelImport,
+  confirmImport,
+  downloadImportTemplate,
+  goBackFromImport,
+  importFileChosen,
+  importTeamChanged,
+  restartImport,
+  showImportAthletes,
+  showImportAthletesFromTeam,
+  toggleImportDuplicate,
   closeAthleteForm,
   closeRemoveAthleteForm,
   deleteAthlete,
