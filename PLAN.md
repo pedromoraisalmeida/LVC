@@ -77,6 +77,8 @@ Convenções:
 - **`training_series`**: `id`, `team_id`, `dias_semana` (`smallint[]`, 1=seg … 7=dom), `hora_inicio`, `hora_fim`, `local`, `data_inicio`, `data_fim` (por defeito, as datas da época).
 - **`events`**: `id`, `team_id`, `tipo` (`treino` | `jogo`), `series_id`, `data`, `hora_inicio`, `hora_fim`, `local`, `adversario`, `casa_fora`, `estado` (`agendado` | `cancelado`), `motivo_cancelamento`, `alterado` (marca uma exceção à série), `notas`.
   - A função `gerar_eventos_serie(series_id)` cria os treinos da série. Quando a série é editada, regenera só os eventos futuros sem presenças marcadas e que não sejam exceções.
+  - (4.1) `data_original`: dia da série de onde o treino veio, único por série, para um treino mudado de dia não ser gerado outra vez. Até a interface mudar, `hora`, `oponente` e `descricao` ficam iguais a `hora_inicio`, `adversario` e `notas` (trigger).
+- **`epoca_pausas`** (4.1): `epoca_id`, `nome`, `tipo` (`feriado` | `ferias`), `data_inicio`, `data_fim`. Os feriados nacionais são pré-preenchidos em cada época; o coordenador acrescenta o municipal e as férias. As séries com `saltar_pausas` (por defeito) não geram treinos nesses dias.
 - **`attendances`**: PK (`event_id`, `athlete_id`); `estado` (`presente` | `falta` | `falta_justificada` | `atraso` | `saida_antecipada`); `motivo` (`doenca` | `escola` | `lesao` | `outro`).
   - Um `CHECK` obriga a ter motivo quando o estado é `falta_justificada` e a não ter nos outros estados.
   - Um trigger rejeita atletas que não estavam inscritas na equipa na data do evento.

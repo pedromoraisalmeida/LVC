@@ -9,7 +9,8 @@
 --   * a equipa "E2E Outra Equipa" (época atual, ativa, sem treinadores: aparece
 --     em teams_alertas), com 2 atletas, 1 treino passado com presenças e 1
 --     treino futuro, para testar que um treinador não vê equipas que não são
---     suas e que o relatório filtra pela equipa;
+--     suas e que o relatório filtra pela equipa; (desde a 4.1) tem também uma
+--     série de treinos seg/qua (4 treinos gerados, um deles uma exceção);
 --   * (desde a 2.3) as atletas são pessoas com inscrições (athlete_teams):
 --     "Atleta Teste Saída" saiu de E2E Teste há 10 dias (aparece nos treinos
 --     anteriores e não nos futuros; o treinador vê o nome, mas não os contactos
@@ -47,6 +48,12 @@ begin;
 -- -----------------------------------------------------------------------------
 -- Limpeza (ordem inversa das FK; events e attendances não têm cascade)
 -- -----------------------------------------------------------------------------
+
+-- Séries de treinos (desde a 4.1): apagar a série tira os treinos futuros sem
+-- presenças; os outros ficam soltos e saem com os eventos, abaixo.
+delete from public.training_series
+where team_id in ('e2e00000-0000-4000-8000-000000000001',
+                  'e2e00000-0000-4000-8000-000000000002');
 
 delete from public.attendances
 where event_id in (select id from public.events
@@ -180,6 +187,28 @@ insert into public.events (id, team_id, tipo, data, hora, local, oponente, descr
   -- E2E Outra Equipa: 1 treino passado e 1 futuro
   ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-000000000002', 'treino', current_date - 4,  '17:00', 'Pavilhão E2E', null, 'Treino E2E outra equipa (passado)'),
   ('e2e00000-0000-4000-8000-0000000000f1', 'e2e00000-0000-4000-8000-000000000002', 'treino', current_date + 3,  '17:00', 'Pavilhão E2E', null, 'Treino E2E outra equipa');
+
+-- -----------------------------------------------------------------------------
+-- Série de treinos (desde a 4.1): seg/qua 19:15–20:45 na E2E Outra Equipa, de
+-- dia do seed + 20 a + 33. São sempre 4 treinos (14 dias seguidos têm 2
+-- segundas e 2 quartas), porque a série não salta pausas
+-- (saltar_pausas = false): o número não depende dos feriados. O seed corre
+-- como postgres, e o trigger gera os treinos sem verificar permissões. Nas
+-- últimas 3 semanas da época atual a série não cabe e o seed falha: nessa
+-- altura, a época atual tem de ser a seguinte.
+-- O 1.º treino passa para as 20:00 (exceção: alterado = true).
+-- -----------------------------------------------------------------------------
+
+insert into public.training_series
+  (id, team_id, dias_semana, hora_inicio, hora_fim, local, data_inicio, data_fim, saltar_pausas)
+values
+  ('e2e00000-0000-4000-8000-0000000000d1', 'e2e00000-0000-4000-8000-000000000002',
+   '{1,3}', '19:15', '20:45', 'Pavilhão Série E2E', current_date + 20, current_date + 33, false);
+
+update public.events set hora_inicio = '20:00', hora_fim = '21:30'
+where id = (select id from public.events
+            where series_id = 'e2e00000-0000-4000-8000-0000000000d1'
+            order by data limit 1);
 
 -- -----------------------------------------------------------------------------
 -- Presenças nos dois primeiros treinos (estados usados pela app hoje:
