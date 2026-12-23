@@ -190,6 +190,8 @@ test.describe('Gestão de atletas', () => {
       // Remover = saída (ontem): sai da lista e o contacto deixa de estar visível
       await clicarAcao(linhaAtleta(page, nome1), `Remover ${nome1}`)
       await expect(page.locator('#removeAthleteFormContainer')).toBeVisible()
+      // Nunca mexer nas atletas do seed: confirma que é a atleta temporária
+      await expect(page.locator('#removeAthleteTitle')).toHaveText(`Remover ${nome1}`)
       await expect(page.locator('#removeAthleteSaida')).toHaveValue(dia(0))
       await page.locator('#removeAthleteSaida').fill(dia(-1))
       await page.locator('#removeAthleteBtn').click()
@@ -204,9 +206,16 @@ test.describe('Gestão de atletas', () => {
       await expect(page.locator('#athleteContactoNota')).toContainText('só estão disponíveis')
       await page.locator('#athleteFormContainer').getByRole('button', { name: 'Cancelar' }).click()
 
-      // Anular a saída: volta a contar (a confirmação é aceite)
-      page.once('dialog', d => d.accept())
+      // Anular a saída: volta a contar. A confirmação só é aceite se for a da
+      // atleta temporária (a "Atleta Teste Saída" do seed fica na linha ao
+      // lado, com o mesmo botão; um clique na linha errada não a pode alterar).
+      let confirmacao = ''
+      page.once('dialog', d => {
+        confirmacao = d.message()
+        return d.message().includes(nome1) ? d.accept() : d.dismiss()
+      })
       await clicarAcao(linhaAtleta(page, nome1), `Anular a saída de ${nome1}`)
+      await expect.poll(() => confirmacao).toContain(nome1)
       await expect(page.locator('#atletasMensagem')).toContainText(`Saída de ${nome1} anulada.`)
       await page.locator('#atletasMostrarSaidas').uncheck()
       await expect(linhaAtleta(page, nome1)).toHaveCount(1)
@@ -274,7 +283,8 @@ test.describe('Gestão de atletas', () => {
       await expect(page.locator('#athleteFormContainer')).toBeHidden()
       const engano = linhaAtleta(page, nome)
       await expect(engano).toHaveCount(1)
-      page.once('dialog', d => d.accept())
+      // Só aceita a confirmação da atleta criada pelo teste
+      page.once('dialog', d => (d.message().includes(nome) ? d.accept() : d.dismiss()))
       await clicarAcao(engano, `Apagar ${nome}`)
       await expect(page.locator('#atletasMensagem')).toContainText(`${nome} apagada.`)
       await expect(engano).toHaveCount(0)
