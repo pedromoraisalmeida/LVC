@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SEED, acoesDaLinha, clicarAcao, credenciais, entrar, seguirRede, vigiarConsola } from './helpers.mjs'
+import { SEED, acoesDaLinha, clicarAcao, credenciais, entrar, entrarManual, seguirRede, vigiarConsola } from './helpers.mjs'
 
 // Contas criadas no Auth do LVC-dev; o seed (supabase/seed/e2e.sql) define os
 // papéis e liga-as às equipas. A lista mostra o username (sem @lvc.local).
@@ -124,7 +124,7 @@ test.describe('Gestão de utilizadores', () => {
     page.on('dialog', (d) => d.accept())
 
     // --- criar ---
-    await entrar(page, 'coordenador')
+    await entrarManual(page, 'coordenador')
     await abrirGestao(page)
     await page.getByRole('button', { name: '➕ Novo Utilizador' }).click()
     // Em maiúsculas de propósito: a conta fica em minúsculas.
@@ -154,7 +154,7 @@ test.describe('Gestão de utilizadores', () => {
 
     // --- desativar ---
     await sair(page, esperarRede)
-    await entrar(page, 'coordenador', { navegar: false })
+    await entrarManual(page, 'coordenador', { navegar: false })
     await abrirGestao(page)
     await clicarAcao(linha(page, username), 'Desativar')
     await expect(inativo(linha(page, username))).toHaveText('Inativo')
@@ -179,7 +179,7 @@ test.describe('Gestão de utilizadores', () => {
 
     // --- arrumar: a conta fica desativada até o seed a apagar ---
     await sair(page, esperarRede)
-    await entrar(page, 'coordenador', { navegar: false })
+    await entrarManual(page, 'coordenador', { navegar: false })
     await abrirGestao(page)
     await clicarAcao(linha(page, username), 'Desativar')
     await expect(inativo(linha(page, username))).toHaveText('Inativo')

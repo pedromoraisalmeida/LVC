@@ -4,5 +4,6 @@ dist/
 .env.local
 env.js
 .env.test
+tests/.auth/
 test-results/
 playwright-report/

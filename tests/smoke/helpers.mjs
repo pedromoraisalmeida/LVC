@@ -1,5 +1,6 @@
 // Utilitários partilhados pelos testes de fumo.
 import { expect, test } from '@playwright/test'
+import { fileURLToPath } from 'node:url'
 
 // UUID fixos criados por supabase/seed/e2e.sql
 export const SEED = {
@@ -29,8 +30,10 @@ export const SEED = {
   atletasOutraEquipa: ['e2e00000-0000-4000-8000-0000000000b1', 'e2e00000-0000-4000-8000-0000000000b2'],
 }
 
-const PAPEIS = {
+export const PAPEIS = {
   treinador: 'E2E_TREINADOR',
+  // O seed cria-o sem password: sem credenciais, o setup salta-o.
+  treinador2: 'E2E_TREINADOR2',
   coordenador: 'E2E_COORDENADOR',
   admin: 'E2E_ADMIN',
 }
@@ -88,22 +91,63 @@ export async function esperarRede(page) {
   await esperar()
 }
 
+// --- Sessões ---
+
+// Ficheiros com tokens: fora do Git (.gitignore). Não abrir nem mostrar.
+const PASTA_SESSOES = fileURLToPath(new URL('../.auth/', import.meta.url))
+
+/** Ficheiro da sessão guardada de um papel (criado por sessoes.setup.mjs). */
+export const ficheiroSessao = (papel) => `${PASTA_SESSOES}${papel}.json`
+
+/** Espera pelo dashboard com as equipas carregadas. */
+async function esperarDashboard(page) {
+  await expect(page.locator('#dashboardScreen')).toBeVisible()
+  // A app usa a classe .loading também para "Nenhuma equipa associada" e para
+  // erros, por isso espera-se só que desapareça o "Carregando equipas...".
+  await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
+}
+
+const LOGOUT = /\/auth\/v1\/logout/
+
 /**
- * Faz login pelo formulário e espera pelo dashboard com as equipas carregadas.
- * Com { navegar: false } usa o ecrã de login já aberto, sem recarregar a página
- * (ex.: depois de um logout no mesmo separador).
+ * Abre a app com a sessão guardada do papel, sem fazer login, e espera pelo
+ * dashboard. Chamada outra vez na mesma página, troca de utilizador (recarrega
+ * a app). Um "Sair" nesta página não chega ao servidor: acabaria com a sessão
+ * guardada, que os outros testes usam. Para testar o login ou o logout, usar
+ * entrarManual.
  */
-export async function entrar(page, papel, { navegar = true } = {}) {
+export async function entrar(page, papel) {
+  credenciais(papel) // salta o teste se faltarem: o setup não guardou a sessão
+  await page.route(LOGOUT, (route) => route.fulfill({
+    status: 204,
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  await page.context().setStorageState(ficheiroSessao(papel))
+  await page.goto('/')
+  await esperarDashboard(page)
+}
+
+/**
+ * Faz login pelo formulário (conta para o limite de logins do Auth) e espera
+ * pelo dashboard. Com { navegar: false } usa o ecrã de login já aberto, sem
+ * recarregar a página (ex.: depois de um logout no mesmo separador).
+ *
+ * O "Sair" da app termina todas as sessões do utilizador. Aqui passa a
+ * terminar só a desta página (scope=local), para não estragar as guardadas.
+ */
+export async function entrarManual(page, papel, { navegar = true } = {}) {
   const { user, password } = credenciais(papel)
+  await page.route(LOGOUT, (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('scope', 'local')
+    return route.continue({ url: url.href })
+  })
   if (navegar) await page.goto('/')
   await expect(page.locator('#loginScreen')).toBeVisible()
   await page.locator('#username').fill(user)
   await page.locator('#password').fill(password)
   await page.locator('#authBtn').click()
-  await expect(page.locator('#dashboardScreen')).toBeVisible()
-  // A app usa a classe .loading também para "Nenhuma equipa associada" e para
-  // erros, por isso espera-se só que desapareça o "Carregando equipas...".
-  await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
+  await esperarDashboard(page)
 }
 
 /**

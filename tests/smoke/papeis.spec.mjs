@@ -25,7 +25,7 @@ async function perfilAtual(page) {
 
 test.describe('Papéis', () => {
   for (const [papel, role] of Object.entries(PAPEIS_ESPERADOS)) {
-    test(`login com ${papel}: dashboard sem erros e users.role = ${role}`, { tag: '@readonly' }, async ({ page }) => {
+    test(`${papel}: dashboard sem erros e users.role = ${role}`, { tag: '@readonly' }, async ({ page }) => {
       const erros = vigiarConsola(page)
       await entrar(page, papel)
       expect(await perfilAtual(page)).toEqual({ role, ativo: true, erro: null })

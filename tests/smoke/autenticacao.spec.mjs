@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { credenciais, entrar, vigiarConsola } from './helpers.mjs'
+import { credenciais, entrarManual, vigiarConsola } from './helpers.mjs'
 
 test.describe('Autenticação', () => {
   test('o ecrã de login aparece', { tag: '@readonly' }, async ({ page }) => {
@@ -23,7 +23,7 @@ test.describe('Autenticação', () => {
   })
 
   test('login e logout', { tag: '@readonly' }, async ({ page }) => {
-    await entrar(page, 'treinador')
+    await entrarManual(page, 'treinador')
     await expect(page.locator('#userEmail')).toContainText('@')
 
     await page.getByRole('button', { name: 'Sair' }).click()

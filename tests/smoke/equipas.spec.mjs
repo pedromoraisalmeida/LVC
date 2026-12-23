@@ -76,8 +76,7 @@ test.describe('Equipas', () => {
     expect(alertas).toContainEqual({ team_id: SEED.outraEquipa.id, n_treinadores: 0 })
     expect(alertas.map(a => a.team_id)).not.toContain(SEED.equipa.id)
 
-    await page.getByRole('button', { name: 'Sair' }).click()
-    await entrar(page, 'treinador', { navegar: false })
+    await entrar(page, 'treinador')
     const doTreinador = await page.evaluate(async () => {
       const { data, error } = await supabaseClient.from('teams_alertas').select('team_id')
       return error ? { erro: error.message } : data.length

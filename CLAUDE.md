@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Build com Vite (`npm ci` primeiro). Não há linter.
 
-Testes (ver `tests/README.md`): `npm run test:unit` (Vitest) e `npm run test:smoke` (Playwright contra o LVC-dev; precisa de `.env.test`). Os testes de fumo correm contra o build (`vite build` + `vite preview`). O `.env.test` tem credenciais do LVC-dev: não o leias nem mostres o conteúdo.
+Testes (ver `tests/README.md`): `npm run test:unit` (Vitest) e `npm run test:smoke` (Playwright contra o LVC-dev; precisa de `.env.test`). Os testes de fumo correm contra o build (`vite build` + `vite preview`). O `.env.test` tem credenciais do LVC-dev e `tests/.auth/` tem sessões com tokens: não os leias nem mostres o conteúdo. Nos testes, `entrar` usa a sessão guardada; `entrarManual` (formulário) é só para testar login e logout.
 
 - `npm run dev`: servidor de desenvolvimento na porta 3000.
 - `npm run build`: gera `dist/`. Precisa de `VITE_SUPABASE_URL` e `VITE_SUPABASE_KEY` no ambiente (ou num `.env.local`, que não é versionado); sem elas o build falha de propósito. Usar só um projeto Supabase de desenvolvimento.

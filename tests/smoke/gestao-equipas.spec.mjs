@@ -10,7 +10,7 @@
 // treinadores usa as contas e2e_treinador, e2e_coordenador e o perfil
 // e2e_treinador2 criado pelo seed.
 import { expect, test } from '@playwright/test'
-import { SEED, acoesDaLinha, clicarAcao, entrar, esperarRede, linhaDaLista, seguirRede, vigiarConsola } from './helpers.mjs'
+import { SEED, acoesDaLinha, clicarAcao, entrar, entrarManual, esperarRede, linhaDaLista, seguirRede, vigiarConsola } from './helpers.mjs'
 
 /** Abre o ecrã a partir do dashboard e espera pela lista. */
 async function abrirEquipas(page) {
@@ -226,7 +226,7 @@ test.describe('Equipas do coordenador', () => {
     // E2E Outra Equipa está ativa sem treinadores (seed): o aviso aparece sempre
     const erros = vigiarConsola(page)
     seguirRede(page)
-    await entrar(page, 'coordenador')
+    await entrarManual(page, 'coordenador')
     const aviso = page.locator('#dashboardAviso')
     await expect(aviso).toBeVisible()
     // desde a 3.3 o texto pode incluir equipas aprovadas sem os 2 treinadores
@@ -245,7 +245,7 @@ test.describe('Equipas do coordenador', () => {
     await esperarRede(page)
     await page.getByRole('button', { name: 'Sair' }).click()
     await expect(page.locator('#loginScreen')).toBeVisible()
-    await entrar(page, 'treinador', { navegar: false })
+    await entrarManual(page, 'treinador', { navegar: false })
     await esperarRede(page)
     await expect(page.locator('#dashboardAviso')).toBeHidden()
     expect(erros).toEqual([])
