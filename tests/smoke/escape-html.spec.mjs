@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SEED, abrirEquipa, entrar, vigiarConsola } from './helpers.mjs'
+import { SEED, abrirEquipa, abrirEvento, entrar, vigiarConsola } from './helpers.mjs'
 
 // Escreve no LVC-dev: cria uma atleta temporária na equipa E2E Teste e apaga-a
 // no fim. Não tem a tag @readonly: não corre contra previews.
@@ -61,7 +61,7 @@ test.describe('Escape de HTML', () => {
 
     await entrar(page, 'treinador')
     await abrirEquipa(page, SEED.equipa.nome)
-    await page.locator(`[data-event-id="${SEED.treinoFuturo}"]`).click()
+    await abrirEvento(page, SEED.treinoFuturo)
     await page.getByRole('button', { name: '📋 Ver Presenças' }).click()
     await expect(page.locator('#attendanceScreen')).toBeVisible()
 

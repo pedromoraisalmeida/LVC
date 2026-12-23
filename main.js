@@ -38,6 +38,18 @@ import {
   contarItens, equipasParaImportar, lerFicheiro, linhaImportacao, modeloCsv, nAtletas, notaLeitura,
 } from './src/atletas/importacao.js'
 import {
+  carregarEventos, formatarHora, formatarHorario, hojeLisboa, linhaEvento, separarEventos, textoAnteriores,
+} from './src/treinos/calendario.js'
+import {
+  DIAS_SEMANA, apagarSerie, carregarEventosSeries, carregarSeries, contarPorFazer, equipaAceitaSeries, gravarSerie,
+  linhaSerie, mensagemErroTreinos, nTreinos, podeEditarCalendario, previsaoSerie, textoConfirmarApagarSerie,
+  textosPrevisao, tituloSerie, validarSerie,
+} from './src/treinos/series.js'
+import {
+  apagarPausa, carregarPausas, carregarSeriesDaEpoca, efeitoPausas, epocaEditavel, gravarPausa, linhaPausa,
+  textoConfirmarApagarPausa, textosEfeito, validarPausa,
+} from './src/treinos/pausas.js'
+import {
   PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, ordenarContas,
   outroPapel, papeisGeriveis,
 } from './src/utilizadores/contas.js'
@@ -294,67 +306,53 @@ async function loadUserTeams() {
   }
 }
 
-// Carregar eventos da equipa
+// Eventos da equipa aberta no calendário
+const calendario = { teamId: null, eventos: [], pedido: 0 }
+
 async function loadTeamEvents(teamId) {
+  const pedido = ++calendario.pedido
+  const container = document.getElementById('eventsContainer')
+  // Outra equipa: volta a esconder os anteriores (na mesma, mantém a escolha)
+  if (calendario.teamId !== teamId) document.getElementById('calendarioMostrarAnteriores').checked = false
+  calendario.teamId = teamId
+  calendario.eventos = []
+  container.innerHTML = '<p class="loading">Carregando eventos...</p>'
   try {
-    const eventsContainer = document.getElementById('eventsContainer')
-    eventsContainer.innerHTML = '<p class="loading">Carregando eventos...</p>'
-
-    const { data, error } = await supabaseClient
-      .from('events')
-      .select('id, tipo, data, hora, local, oponente, descricao')
-      .eq('team_id', teamId)
-      .order('data', { ascending: true })
-
-    if (error) throw error
-
-    if (data.length === 0) {
-      eventsContainer.innerHTML = '<p class="loading">Nenhum evento agendado</p>'
-      return
-    }
-
-    // Formatar e renderizar eventos
-    const formatted = data.map(event => {
-      const dataObj = new Date(event.data)
-      const dataFormatada = dataObj.toLocaleDateString('pt-PT', {
-        weekday: 'short',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-      })
-
-      const eventId = event.id
-      return `
-        <div class="event-card" data-event-id="${escapeHtml(eventId)}" style="cursor: pointer;">
-          <div class="event-header">
-            <span class="event-type ${escapeHtml(event.tipo)}">${event.tipo === 'treino' ? '🏋️ Treino' : '🎯 Jogo'}</span>
-            <span class="event-date">${dataFormatada}</span>
-          </div>
-          <div class="event-details">
-            <div><strong>Hora:</strong> ${escapeHtml(event.hora || 'N/A')}</div>
-            <div><strong>Local:</strong> ${escapeHtml(event.local || 'N/A')}</div>
-            ${event.descricao ? `<div><strong>Descrição:</strong> ${escapeHtml(event.descricao)}</div>` : ''}
-          </div>
-          ${event.oponente ? `<div class="event-opponent">vs ${escapeHtml(event.oponente)}</div>` : ''}
-        </div>
-      `
-    }).join('')
-
-    eventsContainer.innerHTML = formatted
-
-    // Adicionar event listeners aos cards
-    document.querySelectorAll('.event-card').forEach(card => {
-      card.addEventListener('click', function() {
-        const eventId = this.getAttribute('data-event-id')
-        if (eventId) {
-          showEventDetails(eventId)
-        }
-      })
-    })
+    const eventos = await carregarEventos(supabaseClient, teamId)
+    if (pedido !== calendario.pedido) return
+    calendario.eventos = eventos
+    renderTeamEvents()
   } catch (error) {
+    if (pedido !== calendario.pedido) return
     console.error('❌ Erro ao carregar eventos:', error.message)
-    document.getElementById('eventsContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
+    container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
+}
+
+// Lista compacta (4.2): de há 7 dias em diante; os anteriores só a pedido,
+// numa 2.ª lista, do mais recente para o mais antigo.
+function renderTeamEvents() {
+  const container = document.getElementById('eventsContainer')
+  const mostrarAnteriores = document.getElementById('calendarioMostrarAnteriores').checked
+  const { recentes, anteriores } = separarEventos(calendario.eventos, hojeLisboa())
+  const lista = (id, eventos) => listaHtml({
+    id,
+    linhas: eventos.map(e => linhaLista(linhaEvento(e))),
+    nomes: ['evento', 'eventos'],
+    colunas: '8rem 7.5rem minmax(0, 1fr) minmax(0, 1.4fr) 11rem',
+    rotuloPesquisa: 'Pesquisar evento',
+  })
+  let html = ''
+  if (calendario.eventos.length === 0) html = '<p class="loading">Nenhum evento agendado</p>'
+  else if (recentes.length === 0) html = '<p class="loading">Nenhum evento nos últimos 7 dias nem agendado</p>'
+  else html = lista('listaEventos', recentes)
+  if (anteriores.length > 0) {
+    html += mostrarAnteriores
+      ? `<h3 class="lista-titulo">Anteriores</h3>${lista('listaEventosAnteriores', anteriores)}`
+      : `<p class="form-nota">${escapeHtml(textoAnteriores(anteriores.length))}</p>`
+  }
+  container.innerHTML = html
+  aplicarPesquisas(container)
 }
 
 // Carregar detalhes do evento
@@ -393,7 +391,7 @@ async function loadEventDetails(eventId) {
         </div>
         <div class="detail-row">
           <label>Hora</label>
-          <value>${escapeHtml(event.hora || 'N/A')}</value>
+          <value>${escapeHtml(formatarHorario(event.hora_inicio, event.hora_fim) || 'N/A')}</value>
         </div>
         <div class="detail-row">
           <label>Local</label>
@@ -402,22 +400,22 @@ async function loadEventDetails(eventId) {
       </div>
     `
 
-    if (event.oponente) {
+    if (event.adversario) {
       html += `
         <div class="detail-section">
           <div class="detail-row">
             <label>Adversário</label>
-            <value>${escapeHtml(event.oponente)}</value>
+            <value>${escapeHtml(event.adversario)}</value>
           </div>
         </div>
       `
     }
 
-    if (event.descricao) {
+    if (event.notas) {
       html += `
         <div class="detail-section">
-          <label>Descrição</label>
-          <p style="margin-top: 10px; color: var(--text-light);">${escapeHtml(event.descricao)}</p>
+          <label>Notas</label>
+          <p style="margin-top: 10px; color: var(--text-light);">${escapeHtml(event.notas)}</p>
         </div>
       `
     }
@@ -435,7 +433,7 @@ async function loadEventDetails(eventId) {
               </div>
               <div class="set-divider">×</div>
               <div class="team-set">
-                <div class="set-label">${escapeHtml(event.oponente || 'Adversário')}</div>
+                <div class="set-label">${escapeHtml(event.adversario || 'Adversário')}</div>
                 <div class="set-value">${escapeHtml(event.sets_oponente)}</div>
               </div>
             </div>
@@ -511,7 +509,7 @@ async function loadAttendance(eventId) {
     const html = `
       <h2>${eventData.tipo === 'treino' ? '🏋️ Presenças - Treino' : '🎯 Presenças - Jogo'}</h2>
       <p style="color: var(--text-light); margin-bottom: 20px;">
-        ${new Date(eventData.data).toLocaleDateString('pt-PT')} ${eventData.oponente ? `vs ${escapeHtml(eventData.oponente)}` : ''}
+        ${new Date(eventData.data).toLocaleDateString('pt-PT')} ${eventData.adversario ? `vs ${escapeHtml(eventData.adversario)}` : ''}
       </p>
       <div class="attendance-list">
         ${athletesData.map(athlete => {
@@ -1073,6 +1071,9 @@ function renderTeamsManagement(aviso) {
           ...(e.estado === 'arquivada'
             ? []
             : [{ rotulo: 'Atletas', onclick: `showAthletes(${jsArg(e.id)}, 'equipas')` }]),
+          ...(equipaAceitaSeries(e.estado)
+            ? [{ rotulo: 'Treinos', onclick: `showTrainingSeries(${jsArg(e.id)}, 'equipas')` }]
+            : []),
         ],
         pesquisa: e.descricao ?? '',
         classe: e.estado === 'arquivada' ? 'arquivada' : '',
@@ -1700,6 +1701,8 @@ function showScreen(screenId) {
       'teamsManagementScreen',
       'athletesScreen',
       'importAthletesScreen',
+      'trainingSeriesScreen',
+      'seasonBreaksScreen',
       'eventsManagementScreen',
       'attendanceReportScreen'
     ]
@@ -2105,6 +2108,438 @@ async function deleteAthlete(athleteId) {
   } catch (error) {
     console.error('❌ Erro ao apagar a atleta:', error.message)
     alert(mensagemErroAtleta(error))
+  }
+}
+
+// ============= TREINOS RECORRENTES (tarefa 4.2) =============
+// Séries de treinos de uma equipa. Quem gera os treinos é a base de dados, ao
+// gravar a série; src/treinos/series.js tem as funções puras (incluindo a
+// previsão) e as consultas.
+
+const gestaoSeries = {
+  teamId: null,
+  equipa: null,      // { id, nome, estado, escalaoNome, epoca }
+  series: [],
+  eventos: [],       // treinos de todas as séries da equipa
+  pausas: [],
+  podeEditar: false,
+  origem: 'calendario', // 'calendario' | 'equipas' (para o Voltar)
+  editarId: null,
+  pedido: 0,
+}
+
+async function showTrainingSeries(teamId, origem = 'calendario') {
+  if (!teamId) return
+  Object.assign(gestaoSeries, {
+    teamId, origem, equipa: null, series: [], eventos: [], pausas: [], podeEditar: false,
+  })
+  showScreen('trainingSeriesScreen')
+  closeSeriesForm()
+  document.getElementById('novaSerieBtn').style.display = 'none'
+  document.getElementById('seriesEquipaNome').textContent = ''
+  document.getElementById('seriesEquipaInfo').textContent = ''
+  mostrarMensagem('seriesMensagem', '')
+  document.getElementById('seriesListContainer').innerHTML = '<p class="loading">Carregando treinos...</p>'
+  await loadSeries()
+}
+
+function showSeriesFromCalendar() {
+  showTrainingSeries(selectedTeam, 'calendario')
+}
+
+function goBackFromSeries() {
+  closeSeriesForm()
+  if (gestaoSeries.origem === 'equipas') return showTeamsManagement(gestaoSeries.equipa?.epoca?.id)
+  return showCalendar(gestaoSeries.teamId)
+}
+
+function mostrarMensagem(id, texto) {
+  const el = document.getElementById(id)
+  el.textContent = texto ? `✅ ${texto}` : ''
+  el.style.display = texto ? 'block' : 'none'
+}
+
+async function loadSeries(aviso) {
+  const pedido = ++gestaoSeries.pedido
+  const teamId = gestaoSeries.teamId
+  try {
+    const [equipa, series, podeEditar] = await Promise.all([
+      carregarEquipaAtletas(supabaseClient, teamId),
+      carregarSeries(supabaseClient, teamId),
+      podeEditarCalendario(supabaseClient, teamId),
+    ])
+    const [eventos, pausas] = await Promise.all([
+      carregarEventosSeries(supabaseClient, series.map(s => s.id)),
+      carregarPausas(supabaseClient, equipa.epoca.id),
+    ])
+    if (pedido !== gestaoSeries.pedido) return
+    Object.assign(gestaoSeries, {
+      equipa, series, eventos, pausas, podeEditar: podeEditar && equipaAceitaSeries(equipa.estado),
+    })
+    if (typeof aviso === 'string') mostrarMensagem('seriesMensagem', aviso)
+    renderSeries()
+  } catch (error) {
+    if (pedido !== gestaoSeries.pedido) return
+    console.error('❌ Erro ao carregar as séries de treinos:', error.message)
+    document.getElementById('seriesListContainer').innerHTML =
+      `<p class="loading">❌ Erro: ${escapeHtml(mensagemErroTreinos(error))}</p>`
+  }
+}
+
+function renderSeries() {
+  const { equipa, series, eventos, podeEditar } = gestaoSeries
+  const hoje = hojeLisboa()
+  const terminou = equipa.epoca.data_fim < hoje
+  document.getElementById('novaSerieBtn').style.display = podeEditar && !terminou ? '' : 'none'
+  document.getElementById('seriesEquipaNome').textContent = equipa.nome
+  document.getElementById('seriesEquipaInfo').textContent = [
+    equipa.escalaoNome,
+    `Época ${equipa.epoca.nome}`,
+    equipa.estado !== 'ativa' ? rotuloEstado(equipa.estado) : '',
+  ].filter(Boolean).join(' · ')
+
+  const porFazer = (id) =>
+    eventos.filter(e => e.series_id === id && e.data >= hoje && e.estado === 'agendado').length
+  let html
+  if (series.length === 0) {
+    html = `<p class="loading">Ainda não há treinos recorrentes.${podeEditar && !terminou ? ' Usa «➕ Série» para criar.' : ''}</p>`
+  } else {
+    html = listaHtml({
+      id: 'listaSeries',
+      linhas: series.map(s => linhaLista(linhaSerie(s, { nFuturos: porFazer(s.id), hoje, podeEditar }))),
+      nomes: ['série', 'séries'],
+      colunas: 'minmax(0, 1.6fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 6.5rem',
+      rotuloPesquisa: 'Pesquisar série',
+    })
+  }
+  if (!podeEditar) {
+    html += `<p class="form-nota">${equipaAceitaSeries(equipa.estado)
+      ? 'As séries só podem ser alteradas pelos treinadores com a equipa ativa, ou pelo coordenador.'
+      : 'Só há treinos recorrentes em equipas aprovadas ou ativas.'}</p>`
+  }
+  const container = document.getElementById('seriesListContainer')
+  container.innerHTML = html
+  aplicarPesquisas(container)
+}
+
+function abrirFormSerie(titulo, serie) {
+  document.getElementById('seriesFormTitle').textContent = titulo
+  document.getElementById('seriesFormNota').textContent =
+    `${gestaoSeries.equipa.nome} · Época ${gestaoSeries.equipa.epoca.nome}`
+  document.getElementById('seriesDias').innerHTML = DIAS_SEMANA.map(d => `
+    <label class="posicao-opcao">
+      <input type="checkbox" value="${d.n}" aria-label="${escapeHtml(d.nome)}"${serie.dias_semana.includes(d.n) ? ' checked' : ''}>
+      <span>${escapeHtml(d.curto)}</span>
+    </label>`).join('')
+  document.getElementById('seriesInicio').value = formatarHora(serie.hora_inicio)
+  document.getElementById('seriesFim').value = formatarHora(serie.hora_fim)
+  document.getElementById('seriesLocal').value = serie.local
+  for (const [id, valor] of [['seriesDataInicio', serie.data_inicio], ['seriesDataFim', serie.data_fim]]) {
+    const campo = document.getElementById(id)
+    campo.min = gestaoSeries.equipa.epoca.data_inicio
+    campo.max = gestaoSeries.equipa.epoca.data_fim
+    campo.value = valor
+  }
+  document.getElementById('seriesSaltarPausas').checked = serie.saltar_pausas
+  document.getElementById('seriesFormContainer').style.display = 'flex'
+  previewSeries()
+}
+
+function showCreateSeriesForm() {
+  const { equipa, podeEditar, series } = gestaoSeries
+  if (!equipa || !podeEditar) return
+  gestaoSeries.editarId = null
+  abrirFormSerie('Nova série de treinos', {
+    dias_semana: [], hora_inicio: '', hora_fim: '', local: series[0]?.local ?? '',
+    data_inicio: equipa.epoca.data_inicio, data_fim: equipa.epoca.data_fim, saltar_pausas: true,
+  })
+}
+
+function editSeries(id) {
+  const serie = gestaoSeries.series.find(s => s.id === id)
+  if (!serie || !gestaoSeries.podeEditar) return
+  gestaoSeries.editarId = id
+  abrirFormSerie('Editar série de treinos', serie)
+}
+
+function closeSeriesForm() {
+  document.getElementById('seriesFormContainer').style.display = 'none'
+  gestaoSeries.editarId = null
+}
+
+function lerFormSerie() {
+  const valor = (id) => document.getElementById(id).value
+  return validarSerie({
+    dias_semana: [...document.querySelectorAll('#seriesDias input:checked')].map(c => c.value),
+    hora_inicio: valor('seriesInicio'),
+    hora_fim: valor('seriesFim'),
+    local: valor('seriesLocal'),
+    data_inicio: valor('seriesDataInicio'),
+    data_fim: valor('seriesDataFim'),
+    saltar_pausas: document.getElementById('seriesSaltarPausas').checked,
+  }, gestaoSeries.equipa.epoca)
+}
+
+const eventosDaSerie = (id) => gestaoSeries.eventos.filter(e => e.series_id === id)
+
+function previsaoDoForm(valores) {
+  return previsaoSerie(valores, {
+    pausas: gestaoSeries.pausas,
+    hoje: hojeLisboa(),
+    eventos: gestaoSeries.editarId ? eventosDaSerie(gestaoSeries.editarId) : [],
+  })
+}
+
+// Pré-visualização (séries e pausas): resumo, detalhes e aviso das presenças
+function previsaoHtml({ resumo, detalhes, aviso }) {
+  return `
+    <p class="previsao-resumo">${escapeHtml(resumo)}</p>
+    ${detalhes.map(d => `<p>${escapeHtml(d)}</p>`).join('')}
+    ${aviso ? `
+      <div class="previsao-aviso">
+        <p><strong>⚠️ ${escapeHtml(aviso.titulo)}</strong></p>
+        <ul>${aviso.treinos.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
+        ${aviso.nota ? `<p>${escapeHtml(aviso.nota)}</p>` : ''}
+      </div>` : ''}`
+}
+
+function previewSeries() {
+  mostrarErroJanela('seriesFormErro', '')
+  const v = lerFormSerie()
+  const criar = !gestaoSeries.editarId
+  const guardar = document.getElementById('seriesFormGuardar')
+  const p = v.ok ? previsaoDoForm(v.valores) : null
+  document.getElementById('seriesPrevisao').innerHTML = p
+    ? previsaoHtml(textosPrevisao(p, { edicao: !criar }))
+    : `<p>${escapeHtml(v.erro)}</p>`
+  // Uma série nova sem nenhum treino não serve para nada
+  guardar.disabled = Boolean(p) && criar && p.total === 0
+  guardar.textContent = p && criar && p.total > 0 ? `Criar ${nTreinos(p.total)}` : 'Guardar'
+}
+
+async function saveSeries(ev) {
+  ev.preventDefault()
+  const v = lerFormSerie()
+  if (!v.ok) {
+    mostrarErroJanela('seriesFormErro', v.erro)
+    return
+  }
+  const editarId = gestaoSeries.editarId
+  if (!editarId && previsaoDoForm(v.valores).total === 0) return
+  const guardar = document.getElementById('seriesFormGuardar')
+  if (guardar.disabled) return
+  guardar.disabled = true
+  let id
+  try {
+    id = await gravarSerie(supabaseClient, { id: editarId, teamId: gestaoSeries.teamId, valores: v.valores })
+  } catch (error) {
+    console.warn('Erro ao guardar a série:', error.message)
+    mostrarErroJanela('seriesFormErro', mensagemErroTreinos(error))
+    guardar.disabled = false
+    return
+  }
+  guardar.disabled = false
+  closeSeriesForm()
+  // O número vem da base de dados, não da previsão. Se a contagem falhar, a
+  // série está gravada à mesma.
+  const n = await contarPorFazer(supabaseClient, id, hojeLisboa()).catch(() => null)
+  await loadSeries(`Série ${tituloSerie(v.valores)} ${editarId ? 'guardada' : 'criada'}` +
+    (n === null ? '.' : `: ${nTreinos(n)} por fazer no calendário.`))
+}
+
+async function deleteSeries(id) {
+  const serie = gestaoSeries.series.find(s => s.id === id)
+  if (!serie || !gestaoSeries.podeEditar) return
+  if (!confirm(textoConfirmarApagarSerie(serie, eventosDaSerie(id), hojeLisboa()))) return
+  try {
+    await apagarSerie(supabaseClient, id)
+    await loadSeries(`Série ${tituloSerie(serie)} apagada.`)
+  } catch (error) {
+    alert(`❌ ${mensagemErroTreinos(error)}`)
+  }
+}
+
+// ============= PAUSAS DA ÉPOCA (tarefa 4.2) =============
+// Só coordenador e super_admin (RLS de epoca_pausas). Uma pausa mexe nas
+// séries de todas as equipas da época, por isso mostra-se o efeito antes.
+
+const gestaoPausas = {
+  epocas: [],
+  pausas: [],
+  series: [],   // séries da época que saltam pausas
+  eventos: [],  // treinos dessas séries, de hoje em diante
+  editarId: null,
+  pedido: 0,
+}
+
+const epocaDasPausas = () =>
+  gestaoPausas.epocas.find(e => e.id === document.getElementById('pausasEpoca').value)
+
+async function showSeasonBreaks() {
+  if (!PAPEIS_GESTAO.includes(await meuPapel())) {
+    alert('❌ Só o coordenador gere as pausas da época')
+    return
+  }
+  const epocaId = document.getElementById('equipasEpoca').value
+  showScreen('seasonBreaksScreen')
+  closeBreakForm()
+  mostrarMensagem('pausasMensagem', '')
+  document.getElementById('novaPausaBtn').style.display = 'none'
+  const container = document.getElementById('pausasListContainer')
+  container.innerHTML = '<p class="loading">Carregando pausas...</p>'
+  try {
+    const epocas = await listarEpocas(supabaseClient)
+    gestaoPausas.epocas = epocas
+    const select = document.getElementById('pausasEpoca')
+    select.innerHTML = epocas.map(e =>
+      `<option value="${escapeHtml(e.id)}">${escapeHtml(e.nome)}${e.atual ? ' (atual)' : ''}</option>`
+    ).join('')
+    select.value = (epocas.find(e => e.id === epocaId) ?? epocas.find(e => e.atual) ?? epocas[0])?.id ?? ''
+  } catch (error) {
+    console.error('❌ Erro ao carregar as épocas:', error.message)
+    container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
+    return
+  }
+  await loadBreaks()
+}
+
+function goBackFromBreaks() {
+  closeBreakForm()
+  return showTeamsManagement(document.getElementById('pausasEpoca').value)
+}
+
+async function loadBreaks(aviso) {
+  const pedido = ++gestaoPausas.pedido
+  const epoca = epocaDasPausas()
+  const container = document.getElementById('pausasListContainer')
+  mostrarMensagem('pausasMensagem', typeof aviso === 'string' ? aviso : '')
+  document.getElementById('novaPausaBtn').style.display = 'none'
+  if (!epoca) {
+    container.innerHTML = '<p class="loading">Não há épocas definidas</p>'
+    return
+  }
+  const hoje = hojeLisboa()
+  const podeEditar = epocaEditavel(epoca, hoje)
+  try {
+    const [pausas, series] = await Promise.all([
+      carregarPausas(supabaseClient, epoca.id),
+      podeEditar ? carregarSeriesDaEpoca(supabaseClient, epoca.id) : [],
+    ])
+    const eventos = await carregarEventosSeries(supabaseClient, series.map(s => s.id), { desde: hoje })
+    if (pedido !== gestaoPausas.pedido) return
+    Object.assign(gestaoPausas, { pausas, series, eventos })
+  } catch (error) {
+    if (pedido !== gestaoPausas.pedido) return
+    console.error('❌ Erro ao carregar as pausas:', error.message)
+    container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(mensagemErroTreinos(error))}</p>`
+    return
+  }
+  document.getElementById('novaPausaBtn').style.display = podeEditar ? '' : 'none'
+  const { pausas } = gestaoPausas
+  container.innerHTML = (pausas.length === 0
+    ? '<p class="loading">Nenhuma pausa nesta época</p>'
+    : listaHtml({
+        id: 'listaPausas',
+        linhas: pausas.map(p => linhaLista(linhaPausa(p, { podeEditar, hoje }))),
+        nomes: ['pausa', 'pausas'],
+        colunas: 'minmax(0, 1.4fr) minmax(0, 1.4fr) 6rem',
+        rotuloPesquisa: 'Pesquisar pausa',
+      })) + (podeEditar ? '' : '<p class="form-nota">Época terminada: só para consulta.</p>')
+  aplicarPesquisas(container)
+}
+
+function abrirFormPausa(titulo, pausa) {
+  const epoca = epocaDasPausas()
+  document.getElementById('breakFormTitle').textContent = titulo
+  document.getElementById('breakNome').value = pausa?.nome ?? ''
+  document.getElementById('breakTipo').value = pausa?.tipo ?? 'ferias'
+  for (const [id, valor] of [['breakInicio', pausa?.data_inicio], ['breakFim', pausa?.data_fim]]) {
+    const campo = document.getElementById(id)
+    campo.min = epoca.data_inicio
+    campo.max = epoca.data_fim
+    campo.value = valor ?? ''
+  }
+  document.getElementById('breakFormGuardar').disabled = false
+  document.getElementById('breakFormContainer').style.display = 'flex'
+  previewBreak()
+}
+
+function showCreateBreakForm() {
+  if (!epocaEditavel(epocaDasPausas(), hojeLisboa())) return
+  gestaoPausas.editarId = null
+  abrirFormPausa('Nova pausa', null)
+}
+
+function editBreak(id) {
+  const pausa = gestaoPausas.pausas.find(p => p.id === id)
+  if (!pausa) return
+  gestaoPausas.editarId = id
+  abrirFormPausa('Editar pausa', pausa)
+}
+
+function closeBreakForm() {
+  document.getElementById('breakFormContainer').style.display = 'none'
+  gestaoPausas.editarId = null
+}
+
+function lerFormPausa() {
+  const valor = (id) => document.getElementById(id).value
+  return validarPausa({
+    nome: valor('breakNome'),
+    tipo: valor('breakTipo'),
+    data_inicio: valor('breakInicio'),
+    data_fim: valor('breakFim'),
+  }, epocaDasPausas())
+}
+
+// Efeito de trocar a pausa id (null = nenhuma) por nova (null = apagar)
+function efeitoDaPausa(id, nova) {
+  const { pausas, series, eventos } = gestaoPausas
+  const depois = pausas.filter(p => p.id !== id)
+  if (nova) depois.push(nova)
+  return efeitoPausas({ series, eventos, antes: pausas, depois, hoje: hojeLisboa() })
+}
+
+function previewBreak() {
+  mostrarErroJanela('breakFormErro', '')
+  const v = lerFormPausa()
+  document.getElementById('breakPrevisao').innerHTML = v.ok
+    ? previsaoHtml(textosEfeito(efeitoDaPausa(gestaoPausas.editarId, v.valores)))
+    : `<p>${escapeHtml(v.erro)}</p>`
+}
+
+async function saveBreak(ev) {
+  ev.preventDefault()
+  const v = lerFormPausa()
+  if (!v.ok) {
+    mostrarErroJanela('breakFormErro', v.erro)
+    return
+  }
+  const guardar = document.getElementById('breakFormGuardar')
+  if (guardar.disabled) return
+  guardar.disabled = true
+  try {
+    await gravarPausa(supabaseClient, {
+      id: gestaoPausas.editarId, epocaId: epocaDasPausas().id, valores: v.valores,
+    })
+    closeBreakForm()
+    await loadBreaks(`Pausa ${v.valores.nome} guardada.`)
+  } catch (error) {
+    console.warn('Erro ao guardar a pausa:', error.message)
+    mostrarErroJanela('breakFormErro', mensagemErroTreinos(error))
+  } finally {
+    guardar.disabled = false
+  }
+}
+
+async function deleteBreak(id) {
+  const pausa = gestaoPausas.pausas.find(p => p.id === id)
+  if (!pausa || !confirm(textoConfirmarApagarPausa(pausa, efeitoDaPausa(id, null)))) return
+  try {
+    await apagarPausa(supabaseClient, id)
+    await loadBreaks(`Pausa ${pausa.nome} apagada.`)
+  } catch (error) {
+    alert(`❌ ${mensagemErroTreinos(error)}`)
   }
 }
 
@@ -2761,6 +3196,26 @@ window.exportToExcel = function() {
 // nova a partir de um handler inline, acrescenta-a aqui (o teste
 // tests/smoke/build.spec.mjs falha se faltar alguma).
 Object.assign(window, {
+  closeBreakForm,
+  closeSeriesForm,
+  deleteBreak,
+  deleteSeries,
+  editBreak,
+  editSeries,
+  goBackFromBreaks,
+  goBackFromSeries,
+  loadBreaks,
+  previewBreak,
+  previewSeries,
+  renderTeamEvents,
+  saveBreak,
+  saveSeries,
+  showCreateBreakForm,
+  showCreateSeriesForm,
+  showEventDetails,
+  showSeasonBreaks,
+  showSeriesFromCalendar,
+  showTrainingSeries,
   addCoach,
   cancelImport,
   confirmImport,

@@ -105,13 +105,18 @@
       <h1 id="teamName"></h1>
       <div class="header-acoes">
         <button id="calendarAtletasBtn" class="btn-primary" onclick="showAthletesFromCalendar()">👥 Atletas</button>
+        <button id="calendarTreinosBtn" class="btn-primary" onclick="showSeriesFromCalendar()">🔁 Treinos</button>
         <button id="manageEventsBtn" class="btn-primary" onclick="showEventManagement()">⚙️ Gerenciar</button>
       </div>
     </div>
     <div class="container">
       <div class="content">
         <h2>Eventos</h2>
-        <div id="eventsContainer" class="events-list">
+        <label class="equipas-arquivadas">
+          <input type="checkbox" id="calendarioMostrarAnteriores" onchange="renderTeamEvents()">
+          Mostrar anteriores
+        </label>
+        <div id="eventsContainer">
           <p class="loading">Carregando eventos...</p>
         </div>
       </div>
@@ -187,6 +192,7 @@
             <input type="checkbox" id="equipasMostrarArquivadas" onchange="renderTeamsManagement()">
             Mostrar arquivadas
           </label>
+          <button type="button" id="pausasBtn" class="btn-linha" onclick="showSeasonBreaks()">🏖️ Pausas da época</button>
         </div>
 
         <div id="equipasListContainer" class="equipas-lista">
@@ -428,6 +434,143 @@
           <button type="button" onclick="closeTeamForm()" class="btn-secondary">Cancelar</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ECRÃ: TREINOS RECORRENTES DE UMA EQUIPA (tarefa 4.2). O treinador nas
+       suas equipas ativas, o coordenador nas aprovadas e ativas. -->
+  <div id="trainingSeriesScreen" class="screen" style="display: none;">
+    <div class="header">
+      <button onclick="goBackFromSeries()" class="btn-back">← Voltar</button>
+      <h1>🔁 Treinos</h1>
+      <div class="header-acoes">
+        <button id="novaSerieBtn" class="btn-primary" onclick="showCreateSeriesForm()" style="display: none;">➕ Série</button>
+      </div>
+    </div>
+    <div class="container">
+      <div class="content">
+        <div class="atletas-equipa">
+          <h2 id="seriesEquipaNome"></h2>
+          <p id="seriesEquipaInfo" class="form-nota"></p>
+        </div>
+        <p id="seriesMensagem" class="success gestao-aviso" style="display: none;" aria-live="polite"></p>
+        <div id="seriesListContainer">
+          <p class="loading">Carregando treinos...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Janela "Nova série" / "Editar série", com a pré-visualização -->
+    <div id="seriesFormContainer" class="event-form-modal" style="display: none;">
+      <div class="modal-content">
+        <button type="button" onclick="closeSeriesForm()" class="btn-close" aria-label="Fechar">✕</button>
+        <h2 id="seriesFormTitle">Nova série de treinos</h2>
+        <p id="seriesFormNota" class="form-nota"></p>
+        <form id="seriesForm" onsubmit="saveSeries(event)" oninput="previewSeries()" novalidate>
+          <fieldset class="form-group posicoes-escolha">
+            <legend>Dias da semana</legend>
+            <div id="seriesDias" class="dias-opcoes"></div>
+          </fieldset>
+          <div class="form-group-inline series-horas">
+            <div class="form-group">
+              <label for="seriesInicio">Início</label>
+              <input type="time" id="seriesInicio" required>
+            </div>
+            <div class="form-group">
+              <label for="seriesFim">Fim (opcional)</label>
+              <input type="time" id="seriesFim">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="seriesLocal">Local</label>
+            <input type="text" id="seriesLocal" required maxlength="120" autocomplete="off">
+          </div>
+          <div class="form-group-inline">
+            <div class="form-group">
+              <label for="seriesDataInicio">De</label>
+              <input type="date" id="seriesDataInicio" required>
+            </div>
+            <div class="form-group">
+              <label for="seriesDataFim">Até</label>
+              <input type="date" id="seriesDataFim" required>
+            </div>
+          </div>
+          <label class="equipas-arquivadas">
+            <input type="checkbox" id="seriesSaltarPausas">
+            Saltar feriados e férias
+          </label>
+          <div id="seriesPrevisao" class="previsao" aria-live="polite"></div>
+          <p id="seriesFormErro" class="error" style="display: none;" aria-live="polite"></p>
+          <div class="form-actions">
+            <button type="submit" id="seriesFormGuardar" class="btn-primary">Guardar</button>
+            <button type="button" onclick="closeSeriesForm()" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ECRÃ: PAUSAS DA ÉPOCA (tarefa 4.2), só coordenador e super_admin -->
+  <div id="seasonBreaksScreen" class="screen" style="display: none;">
+    <div class="header">
+      <button onclick="goBackFromBreaks()" class="btn-back">← Voltar</button>
+      <h1>🏖️ Pausas</h1>
+      <div class="header-acoes">
+        <button id="novaPausaBtn" class="btn-primary" onclick="showCreateBreakForm()" style="display: none;">➕ Pausa</button>
+      </div>
+    </div>
+    <div class="container">
+      <div class="content">
+        <div class="equipas-filtros">
+          <div class="form-group">
+            <label for="pausasEpoca">Época</label>
+            <select id="pausasEpoca" onchange="loadBreaks()"></select>
+          </div>
+        </div>
+        <p class="form-nota">Feriados e férias em que as séries de treinos não geram treinos.</p>
+        <p id="pausasMensagem" class="success gestao-aviso" style="display: none;" aria-live="polite"></p>
+        <div id="pausasListContainer">
+          <p class="loading">Carregando pausas...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Janela "Nova pausa" / "Editar pausa", com o efeito nos treinos -->
+    <div id="breakFormContainer" class="event-form-modal" style="display: none;">
+      <div class="modal-content">
+        <button type="button" onclick="closeBreakForm()" class="btn-close" aria-label="Fechar">✕</button>
+        <h2 id="breakFormTitle">Nova pausa</h2>
+        <form id="breakForm" onsubmit="saveBreak(event)" oninput="previewBreak()" novalidate>
+          <div class="form-group">
+            <label for="breakNome">Nome</label>
+            <input type="text" id="breakNome" required maxlength="80" autocomplete="off" placeholder="ex: Férias do Natal">
+          </div>
+          <div class="form-group">
+            <label for="breakTipo">Tipo</label>
+            <select id="breakTipo">
+              <option value="ferias">Férias</option>
+              <option value="feriado">Feriado</option>
+            </select>
+          </div>
+          <div class="form-group-inline">
+            <div class="form-group">
+              <label for="breakInicio">Primeiro dia</label>
+              <input type="date" id="breakInicio" required>
+            </div>
+            <div class="form-group">
+              <label for="breakFim">Último dia</label>
+              <input type="date" id="breakFim">
+            </div>
+          </div>
+          <p class="form-nota">Se for só um dia, deixa o último vazio.</p>
+          <div id="breakPrevisao" class="previsao" aria-live="polite"></div>
+          <p id="breakFormErro" class="error" style="display: none;" aria-live="polite"></p>
+          <div class="form-actions">
+            <button type="submit" id="breakFormGuardar" class="btn-primary">Guardar</button>
+            <button type="button" onclick="closeBreakForm()" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 

@@ -77,7 +77,7 @@ Convenções:
 - **`training_series`**: `id`, `team_id`, `dias_semana` (`smallint[]`, 1=seg … 7=dom), `hora_inicio`, `hora_fim`, `local`, `data_inicio`, `data_fim` (por defeito, as datas da época).
 - **`events`**: `id`, `team_id`, `tipo` (`treino` | `jogo`), `series_id`, `data`, `hora_inicio`, `hora_fim`, `local`, `adversario`, `casa_fora`, `estado` (`agendado` | `cancelado`), `motivo_cancelamento`, `alterado` (marca uma exceção à série), `notas`.
   - A função `gerar_eventos_serie(series_id)` cria os treinos da série. Quando a série é editada, regenera só os eventos futuros sem presenças marcadas e que não sejam exceções.
-  - (4.1) `data_original`: dia da série de onde o treino veio, único por série, para um treino mudado de dia não ser gerado outra vez. Até a interface mudar, `hora`, `oponente` e `descricao` ficam iguais a `hora_inicio`, `adversario` e `notas` (trigger).
+  - (4.1) `data_original`: dia da série de onde o treino veio, único por série, para um treino mudado de dia não ser gerado outra vez. `hora`, `oponente` e `descricao` ficam iguais a `hora_inicio`, `adversario` e `notas` (trigger); a interface deixou de as ler na 4.2 e saem na 4.4.
 - **`epoca_pausas`** (4.1): `epoca_id`, `nome`, `tipo` (`feriado` | `ferias`), `data_inicio`, `data_fim`. Os feriados nacionais são pré-preenchidos em cada época; o coordenador acrescenta o municipal e as férias. As séries com `saltar_pausas` (por defeito) não geram treinos nesses dias.
 - **`attendances`**: PK (`event_id`, `athlete_id`); `estado` (`presente` | `falta` | `falta_justificada` | `atraso` | `saida_antecipada`); `motivo` (`doenca` | `escola` | `lesao` | `outro`).
   - Um `CHECK` obriga a ter motivo quando o estado é `falta_justificada` e a não ter nos outros estados.
@@ -209,7 +209,7 @@ Fora da numeração: importação de atletas por CSV (coordenador e super_admin;
 | # | PR | Feito quando | Testar no preview |
 |---|---|---|---|
 | 4.1 ★ | Migração `training_series` + `events` novos + `gerar_eventos_serie` | Testes SQL e unitários de recorrência passam (incluindo a mudança para a hora de verão) | Não se aplica |
-| 4.2 ★ | UI da série de treinos (dias, hora, período; por defeito, a época) | Gera os eventos certos | "seg/qua 18:30" → eventos no calendário |
+| 4.2 ★ | UI da série de treinos (dias, hora, período; por defeito, a época), com pré-visualização antes de gravar; pausas da época (só o coordenador); calendário em lista compacta, de há 7 dias em diante | Gera os eventos certos | "seg/qua 18:30" → eventos no calendário |
 | 4.3 ★ | Exceções e cancelamentos | Um treino cancelado aparece riscado e sai das estatísticas | Cancelar um treino e mudar a hora de outro |
 | 4.4 | Jogos (adversário, casa/fora, local) | CRUD de jogo | Criar um jogo no telemóvel |
 

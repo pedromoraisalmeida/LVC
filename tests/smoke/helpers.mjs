@@ -139,7 +139,23 @@ export async function abrirEquipa(page, nomeEquipa) {
   await linhaDaLista(page, '#teamsContainer', nomeEquipa).locator('.item-abrir').click()
   await expect(page.locator('#calendarScreen')).toBeVisible()
   await expect(page.locator('#teamName')).toHaveText(nomeEquipa)
-  await expect(page.locator('#eventsContainer .loading')).toHaveCount(0)
+  await expect(page.locator('#eventsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
+}
+
+/**
+ * Linha de um evento no calendário aberto. Liga "Mostrar anteriores", porque
+ * por omissão só aparecem os eventos de há 7 dias em diante, e as datas do
+ * seed dependem do dia em que foi corrido.
+ */
+export async function linhaDoEvento(page, eventId) {
+  await page.locator('#calendarioMostrarAnteriores').check()
+  return page.locator(`#eventsContainer [data-event-id="${eventId}"]`)
+}
+
+/** Abre o detalhe de um evento a partir do calendário. */
+export async function abrirEvento(page, eventId) {
+  await (await linhaDoEvento(page, eventId)).locator('.item-abrir').click()
+  await expect(page.locator('#eventDetailsScreen')).toBeVisible()
 }
 
 // --- Listas compactas (src/ui/lista.js) ---

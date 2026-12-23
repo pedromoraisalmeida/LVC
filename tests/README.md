@@ -28,6 +28,8 @@ O LVC-dev tem de ter as migrações e o seed aplicados (`supabase/migrations/`, 
 - Um teste sem credenciais para o papel de que precisa é saltado (skip), com a indicação da variável em falta.
 - As datas do seed são relativas ao dia em que foi corrido (`current_date`). Os testes não podem contar com "hoje": comparam as datas do seed entre si (ex.: o treino e1 é antes da saída da Atleta Teste Saída, o e5 é depois) ou, quando a app usa a data de hoje, fixam o relógio do browser no dia do seed com `fixarDiaDoSeed(page)` (`helpers.mjs`; ex.: o período "Mês Atual" do relatório). Também não devem exigir que o LVC-dev só tenha os dados do seed (ex.: as equipas de uma conta verificam-se com "contém").
 - Alguns testes de fumo verificam valores exatos do seed (ex.: cartões do relatório de assiduidade). Valores que a app mostra mal hoje estão marcados `DEFEITO CONHECIDO` no código do teste: o teste descreve o comportamento atual, e muda quando o defeito for corrigido.
+- `linhaDoEvento` e `abrirEvento` (`helpers.mjs`) ligam "Mostrar anteriores" no calendário, que por omissão só mostra de há 7 dias em diante. `series-treinos.spec.mjs` cria equipas `E2E Tmp Séries *` e pausas `E2E Tmp Pausa *` e apaga-as no fim.
+- Não correr em paralelo os testes que escrevem nem os que fazem logout: o logout termina as outras sessões do mesmo utilizador (dá 403 e "Utilizador não autenticado" noutros testes). O Auth também limita os logins: com mais de dois processos ao mesmo tempo dá 429 ("Request rate limit reached").
 - Depois de uma falha: relatório em `playwright-report/` (`npx playwright show-report`) e traces em `test-results/`.
 
 ## Testes de SQL (RLS e privilégios)
