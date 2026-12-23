@@ -184,7 +184,7 @@ begin
 
     select string_agg(format('%s/%s', athlete_id, team_id), ', ') into v_txt
     from public.athlete_teams
-    where not (posicoes <@ array['distribuidora', 'oposta', 'central', 'zona_4', 'libero']);
+    where not (posicoes <@ array['distribuidora', 'oposta', 'central', 'zona_4', 'libero', 'universal']); -- universal desde a 20261221120000
     if v_txt is not null then v_falhas := v_falhas || ('posições fora da lista: ' || v_txt); end if;
 
     if cardinality(v_falhas) > 0 then

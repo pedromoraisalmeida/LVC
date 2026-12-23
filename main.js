@@ -26,7 +26,13 @@ import {
   rotuloProposta, rotuloRecusa, textoAvisoAprovadas, textoAvisoPropostas, textoAvisoPropostasEpoca,
   textoAvisoRecusa, textoDepoisDeAprovar, validarMotivo, validarSegundoTreinador,
 } from './src/equipas/propostas.js'
-import { atletasDoEvento, descricaoInscricao } from './src/atletas/inscricoes.js'
+import { POSICOES, atletasDoEvento, descricaoInscricao, nomePosicao } from './src/atletas/inscricoes.js'
+import {
+  NOTA_CONTACTO_INDISPONIVEL, NOTA_PESSOA_SO_LEITURA, anularSaida, contactoVazio, apagarAtleta, atletasVisiveis, atualizarAtleta, carregarAtletasEquipa,
+  carregarContacto, carregarEquipaAtletas, criarAtletaInscrita, dependenciasAtleta, emVigor, entradaPorOmissao,
+  formatarData, linhaAtleta, mensagemErroAtleta, podeApagarAtleta, registarSaida, resumoAtletas, saidaPorOmissao,
+  textoConfirmarApagar, validarAtleta,
+} from './src/atletas/gestao.js'
 import {
   PAPEIS_GESTAO, acoesPermitidas, chamarAdminUsers, emailDeUsername, mensagemErroLogin, ordenarContas,
   outroPapel, papeisGeriveis,
@@ -261,9 +267,13 @@ async function loadUserTeams() {
       etiquetas: ut.team.estado === 'ativa' ? [] : [etiquetaEstado(ut.team.estado)],
       meta: [ut.team.escalaoNome, ut.role],
       abrir: `showCalendar(${jsArg(ut.team_id)})`,
-      acoes: minhaPendente(ut.team)
-        ? [{ rotulo: 'Editar', ariaLabel: `Editar proposta ${ut.team.nome}`, onclick: `editProposal(${jsArg(ut.team_id)})` }]
-        : [],
+      // Atletas (3.4): em todas as equipas, pendentes incluídas (A6)
+      acoes: [
+        ...(minhaPendente(ut.team)
+          ? [{ rotulo: 'Editar', ariaLabel: `Editar proposta ${ut.team.nome}`, onclick: `editProposal(${jsArg(ut.team_id)})` }]
+          : []),
+        { rotulo: 'Atletas', ariaLabel: `Atletas de ${ut.team.nome}`, onclick: `showAthletes(${jsArg(ut.team_id)}, 'dashboard')` },
+      ],
       atributos: { 'data-team-id': ut.team_id },
     }))
     teamsContainer.innerHTML = listaHtml({
@@ -453,11 +463,12 @@ async function loadAttendance(eventId) {
     // Get event details to show team members
     const { data: eventData, error: eventError } = await supabaseClient
       .from('events')
-      .select('id, team_id, data, tipo, oponente')
+      .select('id, team_id, data, tipo, oponente, teams(escalao)')
       .eq('id', eventId)
       .single()
 
     if (eventError) throw eventError
+    const escalaoEvento = eventData.teams?.escalao ?? null
 
     // Inscrições da equipa do evento (desde a 2.3 a atleta é a pessoa e a
     // equipa vem de athlete_teams)
@@ -509,7 +520,7 @@ async function loadAttendance(eventId) {
             <div class="attendance-item">
               <div class="attendance-player">
                 <div class="name">${escapeHtml(athlete.nome)}</div>
-                <div class="position">${escapeHtml(descricaoInscricao(athlete))}</div>
+                <div class="position">${escapeHtml(descricaoInscricao(athlete, escalaoEvento))}</div>
               </div>
               <div class="attendance-status">
                 <button class="status-btn ${attendance.status === 'confirmado' ? 'active present' : ''}"
@@ -1053,7 +1064,12 @@ function renderTeamsManagement(aviso) {
         titulo: e.nome,
         etiquetas: [etiquetaEstado(e.estado)],
         meta: [e.escalaoNome, detalhe(e)],
-        acoes: acoesEquipa(e.estado).map(a => acao(a, e)),
+        acoes: [
+          ...acoesEquipa(e.estado).map(a => acao(a, e)),
+          ...(e.estado === 'arquivada'
+            ? []
+            : [{ rotulo: 'Atletas', onclick: `showAthletes(${jsArg(e.id)}, 'equipas')` }]),
+        ],
         pesquisa: e.descricao ?? '',
         classe: e.estado === 'arquivada' ? 'arquivada' : '',
         atributos: { 'data-team-id': e.id },
@@ -1678,6 +1694,7 @@ function showScreen(screenId) {
       'attendanceScreen',
       'managementScreen',
       'teamsManagementScreen',
+      'athletesScreen',
       'eventsManagementScreen',
       'attendanceReportScreen'
     ]
@@ -1702,6 +1719,384 @@ function showScreen(screenId) {
     }
   } catch (error) {
     console.error('Erro ao mudar screen:', error)
+  }
+}
+
+// ============= ATLETAS DE UMA EQUIPA (tarefa 3.4) =============
+// Treinador nas suas equipas (pendentes incluídas, A6), coordenador em todas.
+// As regras estão no RLS e nos triggers; src/atletas/gestao.js tem as funções
+// puras e as consultas.
+
+const gestaoAtletas = {
+  teamId: null,
+  equipa: null,       // { id, nome, estado, escalao, escalaoNome, epoca }
+  inscricoes: [],
+  coordenador: false,
+  origem: 'dashboard', // 'dashboard' | 'calendario' | 'equipas' (para o Voltar)
+  editarId: null,      // atleta em edição (null = nova)
+  contacto: null,      // { podeVer, existe } da atleta em edição
+  removerId: null,
+  pedido: 0,
+}
+
+async function showAthletes(teamId, origem = 'dashboard') {
+  if (!teamId) return
+  gestaoAtletas.teamId = teamId
+  gestaoAtletas.origem = origem
+  gestaoAtletas.equipa = null
+  gestaoAtletas.inscricoes = []
+  showScreen('athletesScreen')
+  closeAthleteForm()
+  closeRemoveAthleteForm()
+  document.getElementById('atletasMostrarSaidas').checked = false
+  document.getElementById('atletasEquipaNome').textContent = ''
+  document.getElementById('atletasEquipaInfo').textContent = ''
+  mostrarMensagemAtletas('')
+  gestaoAtletas.coordenador = PAPEIS_GESTAO.includes(await meuPapel())
+  await loadAthletes()
+}
+
+function showAthletesFromCalendar() {
+  showAthletes(selectedTeam, 'calendario')
+}
+
+function goBackFromAthletes() {
+  closeAthleteForm()
+  closeRemoveAthleteForm()
+  if (gestaoAtletas.origem === 'calendario') return showCalendar(gestaoAtletas.teamId)
+  if (gestaoAtletas.origem === 'equipas') return showTeamsManagement(gestaoAtletas.equipa?.epoca?.id)
+  return showDashboard()
+}
+
+function mostrarMensagemAtletas(texto) {
+  const el = document.getElementById('atletasMensagem')
+  el.textContent = texto ? `✅ ${texto}` : ''
+  el.style.display = texto ? 'block' : 'none'
+}
+
+async function loadAthletes(aviso) {
+  const pedido = ++gestaoAtletas.pedido
+  const teamId = gestaoAtletas.teamId
+  const container = document.getElementById('atletasListContainer')
+  if (!gestaoAtletas.equipa) container.innerHTML = '<p class="loading">Carregando atletas...</p>'
+  try {
+    const [equipa, inscricoes] = await Promise.all([
+      carregarEquipaAtletas(supabaseClient, teamId),
+      carregarAtletasEquipa(supabaseClient, teamId),
+    ])
+    if (pedido !== gestaoAtletas.pedido) return
+    gestaoAtletas.equipa = equipa
+    gestaoAtletas.inscricoes = inscricoes
+    if (typeof aviso === 'string') mostrarMensagemAtletas(aviso)
+    // Numa equipa arquivada não se inscrevem atletas (trigger da 2.3).
+    document.getElementById('novaAtletaBtn').style.display = equipa.estado === 'arquivada' ? 'none' : ''
+    renderAthletes()
+  } catch (error) {
+    if (pedido !== gestaoAtletas.pedido) return
+    console.error('❌ Erro ao carregar atletas:', error.message)
+    container.innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(mensagemErroAtleta(error))}</p>`
+  }
+}
+
+function renderAthletes() {
+  const { equipa, inscricoes, coordenador } = gestaoAtletas
+  if (!equipa) return
+  const hoje = hojeLocal()
+  const container = document.getElementById('atletasListContainer')
+  const mostrarSaidas = document.getElementById('atletasMostrarSaidas').checked
+
+  document.getElementById('atletasEquipaNome').textContent = equipa.nome
+  document.getElementById('atletasEquipaInfo').textContent = [
+    equipa.escalaoNome,
+    equipa.epoca?.nome ? `Época ${equipa.epoca.nome}` : '',
+    equipa.estado !== 'ativa' ? rotuloEstado(equipa.estado) : '',
+    resumoAtletas(inscricoes, hoje),
+  ].filter(Boolean).join(' · ')
+
+  const lista = atletasVisiveis(inscricoes, mostrarSaidas, hoje)
+  const nSaidas = inscricoes.filter(i => !emVigor(i, hoje)).length
+  let html = ''
+  if (lista.length === 0) {
+    html = `<p class="loading">${inscricoes.length === 0
+      ? 'Ainda não há atletas inscritas. Usa «➕ Atleta» para adicionar.'
+      : 'Não há atletas em vigor nesta equipa.'}</p>`
+  } else {
+    html = listaHtml({
+      id: 'listaAtletas',
+      linhas: lista.map(i => linhaLista(linhaAtleta(i, { escalao: equipa.escalao, coordenador, hoje }))),
+      nomes: ['atleta', 'atletas'],
+      colunas: 'minmax(0, 2fr) 3.5rem minmax(0, 1.6fr) 3.5rem 9rem',
+      rotuloPesquisa: 'Pesquisar atleta',
+    })
+  }
+  if (!mostrarSaidas && nSaidas > 0) {
+    html += `<p class="form-nota">${nSaidas === 1
+      ? '1 atleta que saiu escondida.'
+      : `${nSaidas} atletas que saíram escondidas.`}</p>`
+  }
+  container.innerHTML = html
+  aplicarPesquisas(container)
+}
+
+// --- Formulário nova/editar -------------------------------------------------
+
+function preencherPosicoes(selecionadas = []) {
+  const escalao = gestaoAtletas.equipa?.escalao
+  document.getElementById('athletePosicoes').innerHTML = POSICOES.map(p => `
+    <label class="posicao-opcao">
+      <input type="checkbox" name="athletePosicao" value="${escapeHtml(p.codigo)}"${selecionadas.includes(p.codigo) ? ' checked' : ''}>
+      <span>${escapeHtml(nomePosicao(p.codigo, escalao))}</span>
+    </label>`).join('')
+}
+
+function preencherContacto(contacto) {
+  document.getElementById('athleteEeNome').value = contacto?.ee_nome ?? ''
+  document.getElementById('athleteEeTelefone').value = contacto?.ee_telefone ?? ''
+  document.getElementById('athleteEeEmail').value = contacto?.ee_email ?? ''
+}
+
+// Mostra os campos do EE, ou a nota quando quem edita não os pode ver.
+function mostrarContacto(podeVer, aberto) {
+  const detalhes = document.getElementById('athleteContacto')
+  document.getElementById('athleteContactoCampos').style.display = podeVer ? '' : 'none'
+  const nota = document.getElementById('athleteContactoNota')
+  nota.textContent = podeVer ? '' : NOTA_CONTACTO_INDISPONIVEL
+  nota.style.display = podeVer ? 'none' : 'block'
+  // Sem permissão, a secção fica aberta para a nota se ver.
+  detalhes.open = podeVer ? Boolean(aberto) : true
+}
+
+// Nome e ano editáveis, ou só de leitura com a nota (quando can_edit_athlete
+// é falso: a pessoa e o contacto do EE seguem a mesma regra).
+function mostrarPessoaEditavel(editavel) {
+  document.getElementById('athleteNome').disabled = !editavel
+  document.getElementById('athleteAno').disabled = !editavel
+  const nota = document.getElementById('athletePessoaNota')
+  nota.textContent = editavel ? '' : NOTA_PESSOA_SO_LEITURA
+  nota.style.display = editavel ? 'none' : 'block'
+}
+
+// Repõe os botões da janela (uma edição fechada a meio do carregamento podia
+// deixá-los desativados).
+function ativarBotoesAtleta() {
+  document.getElementById('athleteFormGuardar').disabled = false
+  document.getElementById('athleteFormGuardarOutra').disabled = false
+}
+
+function limparFormAtleta() {
+  const equipa = gestaoAtletas.equipa
+  ativarBotoesAtleta()
+  mostrarPessoaEditavel(true)
+  document.getElementById('athleteNome').value = ''
+  document.getElementById('athleteNumero').value = ''
+  document.getElementById('athleteAno').value = ''
+  document.getElementById('athleteEntrada').value = entradaPorOmissao(equipa?.epoca, hojeLocal())
+  preencherPosicoes([])
+  preencherContacto(null)
+  mostrarContacto(true, false)
+  mostrarErroJanela('athleteFormErro', '')
+}
+
+function abrirFormAtleta() {
+  document.getElementById('athleteFormContainer').style.display = 'flex'
+  document.getElementById('athleteNome').focus()
+}
+
+function showCreateAthleteForm() {
+  const equipa = gestaoAtletas.equipa
+  if (!equipa || equipa.estado === 'arquivada') return
+  gestaoAtletas.editarId = null
+  gestaoAtletas.contacto = { podeVer: true, existe: false }
+  document.getElementById('athleteFormTitle').textContent = 'Nova atleta'
+  document.getElementById('athleteFormNota').textContent = `${equipa.nome} · ${equipa.escalaoNome}`
+  document.getElementById('athleteFormGuardarOutra').style.display = ''
+  limparFormAtleta()
+  abrirFormAtleta()
+}
+
+async function editAthlete(athleteId) {
+  const inscricao = gestaoAtletas.inscricoes.find(i => i.athlete_id === athleteId)
+  if (!inscricao) return
+  gestaoAtletas.editarId = athleteId
+  gestaoAtletas.contacto = null
+  document.getElementById('athleteFormTitle').textContent = 'Editar atleta'
+  document.getElementById('athleteFormNota').textContent = inscricao.saida_em
+    ? `Saída registada: último dia ${formatarData(inscricao.saida_em)}`
+    : `${gestaoAtletas.equipa.nome} · ${gestaoAtletas.equipa.escalaoNome}`
+  document.getElementById('athleteFormGuardarOutra').style.display = 'none'
+  mostrarErroJanela('athleteFormErro', '')
+  document.getElementById('athleteNome').value = inscricao.nome
+  document.getElementById('athleteNumero').value = inscricao.numero ?? ''
+  document.getElementById('athleteAno').value = inscricao.ano_nascimento ?? ''
+  document.getElementById('athleteEntrada').value = inscricao.entrada_em ?? ''
+  preencherPosicoes(inscricao.posicoes)
+  preencherContacto(null)
+  // Até se saber se pode alterar a pessoa e ver o contacto, o nome e o ano
+  // ficam bloqueados e os campos do EE escondidos.
+  mostrarContacto(false, false)
+  document.getElementById('athleteNome').disabled = true
+  document.getElementById('athleteAno').disabled = true
+  document.getElementById('athletePessoaNota').style.display = 'none'
+  document.getElementById('athleteContactoNota').textContent = 'A carregar…'
+  const guardar = document.getElementById('athleteFormGuardar')
+  guardar.disabled = true
+  abrirFormAtleta()
+  try {
+    const { podeVer, existe, contacto } = await carregarContacto(supabaseClient, athleteId)
+    if (gestaoAtletas.editarId !== athleteId) return
+    gestaoAtletas.contacto = { podeVer, existe }
+    preencherContacto(contacto)
+    mostrarContacto(podeVer, existe && !contactoVazio(contacto))
+    mostrarPessoaEditavel(podeVer)
+  } catch (error) {
+    if (gestaoAtletas.editarId !== athleteId) return
+    console.error('❌ Erro ao carregar o contacto do EE:', error.message)
+    // Sem saber, não se mexe no contacto; o resto grava-se na mesma.
+    gestaoAtletas.contacto = { podeVer: false, existe: false }
+    mostrarContacto(false, false)
+    mostrarPessoaEditavel(false)
+  } finally {
+    if (gestaoAtletas.editarId === athleteId) guardar.disabled = false
+  }
+}
+
+function closeAthleteForm() {
+  document.getElementById('athleteFormContainer').style.display = 'none'
+  gestaoAtletas.editarId = null
+  ativarBotoesAtleta()
+}
+
+async function saveAthlete(ev, outra = false) {
+  ev?.preventDefault?.()
+  const equipa = gestaoAtletas.equipa
+  if (!equipa) return
+  const editarId = gestaoAtletas.editarId
+  const inscricao = editarId ? gestaoAtletas.inscricoes.find(i => i.athlete_id === editarId) : null
+  const validacao = validarAtleta({
+    nome: document.getElementById('athleteNome').value,
+    numero: document.getElementById('athleteNumero').value,
+    ano_nascimento: document.getElementById('athleteAno').value,
+    posicoes: [...document.querySelectorAll('#athletePosicoes input:checked')].map(c => c.value),
+    entrada_em: document.getElementById('athleteEntrada').value,
+    saida_em: inscricao?.saida_em ?? null,
+    ee_nome: document.getElementById('athleteEeNome').value,
+    ee_telefone: document.getElementById('athleteEeTelefone').value,
+    ee_email: document.getElementById('athleteEeEmail').value,
+  }, { anoAtual: new Date().getFullYear() })
+  if (!validacao.ok) {
+    mostrarErroJanela('athleteFormErro', validacao.erro)
+    return
+  }
+  const valores = validacao.valores
+  const botoes = ['athleteFormGuardar', 'athleteFormGuardarOutra'].map(id => document.getElementById(id))
+  botoes.forEach(b => { b.disabled = true })
+  mostrarErroJanela('athleteFormErro', '')
+  try {
+    if (editarId) {
+      await atualizarAtleta(supabaseClient, {
+        athleteId: editarId, teamId: equipa.id, valores, estadoContacto: gestaoAtletas.contacto,
+      })
+      closeAthleteForm()
+      await loadAthletes(`${valores.nome} atualizada.`)
+    } else {
+      await criarAtletaInscrita(supabaseClient, { team_id: equipa.id, ...valores })
+      if (outra) {
+        limparFormAtleta()
+        document.getElementById('athleteNome').focus()
+      } else {
+        closeAthleteForm()
+      }
+      await loadAthletes(`${valores.nome} adicionada.`)
+    }
+  } catch (error) {
+    console.error('❌ Erro ao gravar a atleta:', error.message)
+    mostrarErroJanela('athleteFormErro', mensagemErroAtleta(error, { numero: valores.numero }))
+  } finally {
+    botoes.forEach(b => { b.disabled = false })
+  }
+}
+
+// --- Remover (= saída), anular saída e apagar ---------------------------------
+
+function showRemoveAthleteForm(athleteId) {
+  const inscricao = gestaoAtletas.inscricoes.find(i => i.athlete_id === athleteId)
+  if (!inscricao) return
+  gestaoAtletas.removerId = athleteId
+  document.getElementById('removeAthleteTitle').textContent = `Remover ${inscricao.nome}`
+  const campo = document.getElementById('removeAthleteSaida')
+  campo.value = saidaPorOmissao(inscricao.entrada_em, hojeLocal())
+  campo.min = inscricao.entrada_em ?? ''
+  mostrarErroJanela('removeAthleteErro', '')
+  document.getElementById('removeAthleteFormContainer').style.display = 'flex'
+}
+
+function closeRemoveAthleteForm() {
+  document.getElementById('removeAthleteFormContainer').style.display = 'none'
+  gestaoAtletas.removerId = null
+}
+
+async function removeAthlete(ev) {
+  ev?.preventDefault?.()
+  const athleteId = gestaoAtletas.removerId
+  const inscricao = gestaoAtletas.inscricoes.find(i => i.athlete_id === athleteId)
+  if (!inscricao) return
+  const saida = document.getElementById('removeAthleteSaida').value
+  if (!saida) {
+    mostrarErroJanela('removeAthleteErro', 'Indica o último dia em que a atleta conta.')
+    return
+  }
+  if (inscricao.entrada_em && saida < inscricao.entrada_em) {
+    mostrarErroJanela('removeAthleteErro', `A saída não pode ser antes da entrada (${formatarData(inscricao.entrada_em)}).`)
+    return
+  }
+  const botao = document.getElementById('removeAthleteBtn')
+  botao.disabled = true
+  try {
+    await registarSaida(supabaseClient, athleteId, gestaoAtletas.teamId, saida)
+    closeRemoveAthleteForm()
+    await loadAthletes(`${inscricao.nome} removida (último dia: ${formatarData(saida)}).`)
+  } catch (error) {
+    console.error('❌ Erro ao remover a atleta:', error.message)
+    mostrarErroJanela('removeAthleteErro', mensagemErroAtleta(error))
+  } finally {
+    botao.disabled = false
+  }
+}
+
+async function undoAthleteExit(athleteId) {
+  const inscricao = gestaoAtletas.inscricoes.find(i => i.athlete_id === athleteId)
+  if (!inscricao) return
+  if (!confirm(`Anular a saída de ${inscricao.nome}? Volta a contar nesta equipa.`)) return
+  try {
+    await anularSaida(supabaseClient, athleteId, gestaoAtletas.teamId)
+    await loadAthletes(`Saída de ${inscricao.nome} anulada.`)
+  } catch (error) {
+    console.error('❌ Erro ao anular a saída:', error.message)
+    alert(mensagemErroAtleta(error, { numero: inscricao.numero }))
+  }
+}
+
+async function deleteAthlete(athleteId) {
+  const inscricao = gestaoAtletas.inscricoes.find(i => i.athlete_id === athleteId)
+  if (!inscricao || !gestaoAtletas.coordenador) return
+  try {
+    const dependencias = await dependenciasAtleta(supabaseClient, athleteId, gestaoAtletas.teamId)
+    const pode = podeApagarAtleta({ nome: inscricao.nome, ...dependencias })
+    if (!pode.ok) {
+      // Sugere "Remover" (se ainda estiver em vigor).
+      if (emVigor(inscricao, hojeLocal())) {
+        if (confirm(`${pode.motivo}\n\nAbrir «Remover» agora?`)) showRemoveAthleteForm(athleteId)
+      } else {
+        alert(pode.motivo)
+      }
+      return
+    }
+    if (!confirm(textoConfirmarApagar(inscricao.nome))) return
+    await apagarAtleta(supabaseClient, athleteId)
+    await loadAthletes(`${inscricao.nome} apagada.`)
+  } catch (error) {
+    console.error('❌ Erro ao apagar a atleta:', error.message)
+    alert(mensagemErroAtleta(error))
   }
 }
 
@@ -2061,6 +2456,19 @@ window.exportToExcel = function() {
 // tests/smoke/build.spec.mjs falha se faltar alguma).
 Object.assign(window, {
   addCoach,
+  closeAthleteForm,
+  closeRemoveAthleteForm,
+  deleteAthlete,
+  editAthlete,
+  goBackFromAthletes,
+  removeAthlete,
+  renderAthletes,
+  saveAthlete,
+  showAthletes,
+  showAthletesFromCalendar,
+  showCreateAthleteForm,
+  showRemoveAthleteForm,
+  undoAthleteExit,
   alterarPapel,
   archiveTeam,
   approveTeam,

@@ -34,6 +34,14 @@ const ECRAS = [
     },
   },
   {
+    // Atletas (3.4): a partir do botão do calendário
+    id: 'athletesScreen',
+    abrir: async (page) => {
+      await abrirEquipa(page, SEED.equipa.nome)
+      await page.locator('#calendarAtletasBtn').click()
+    },
+  },
+  {
     id: 'attendanceReportScreen',
     abrir: (page) => page.locator('.action-btn', { hasText: 'Assiduidade' }).click(),
   },

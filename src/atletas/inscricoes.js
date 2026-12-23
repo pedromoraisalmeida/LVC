@@ -1,21 +1,42 @@
-// Atletas e inscrições (tarefa 2.3): posições da lista fixa, regra "inscrita na
-// data do evento" e lista do ecrã de presenças. Funções puras, testadas em
-// tests/unit/atletas.test.mjs.
+// Atletas e inscrições (tarefa 2.3; rótulos por escalão desde a 3.4): posições
+// da lista fixa, regra "inscrita na data do evento" e lista do ecrã de
+// presenças. Funções puras, testadas em tests/unit/atletas.test.mjs.
 
-/** Posições da lista fixa, pela ordem em que aparecem (códigos de athlete_teams.posicoes). */
+/**
+ * Posições da lista fixa, pela ordem em que aparecem (códigos de
+ * athlete_teams.posicoes). Os códigos não mudam; o rótulo depende do escalão
+ * (rotulos: neutro, feminino, masculino). O clube tem equipas masculinas e
+ * femininas: fora dos escalões seniores (que dizem o género) usa-se o neutro.
+ */
 export const POSICOES = [
-  { codigo: 'distribuidora', nome: 'Distribuidora' },
-  { codigo: 'oposta', nome: 'Oposta' },
-  { codigo: 'central', nome: 'Central' },
-  { codigo: 'zona_4', nome: 'Zona 4' },
-  { codigo: 'libero', nome: 'Líbero' },
+  { codigo: 'distribuidora', rotulos: { neutro: 'Distribuidor/a', f: 'Distribuidora', m: 'Distribuidor' } },
+  { codigo: 'oposta', rotulos: { neutro: 'Oposto/a', f: 'Oposta', m: 'Oposto' } },
+  { codigo: 'central', rotulos: { neutro: 'Central', f: 'Central', m: 'Central' } },
+  { codigo: 'zona_4', rotulos: { neutro: 'Zona 4', f: 'Zona 4', m: 'Zona 4' } },
+  { codigo: 'libero', rotulos: { neutro: 'Líbero', f: 'Líbero', m: 'Líbero' } },
+  // Desde a migração 20261221120000_posicao_universal
+  { codigo: 'universal', rotulos: { neutro: 'Universal', f: 'Universal', m: 'Universal' } },
 ]
 
-const NOMES_POSICAO = Object.fromEntries(POSICOES.map(p => [p.codigo, p.nome]))
+export const CODIGOS_POSICAO = POSICOES.map(p => p.codigo)
 
-/** "Central, Zona 4" a partir de ['central', 'zona_4'] (códigos desconhecidos ficam como estão). */
-export function formatarPosicoes(posicoes) {
-  return (posicoes ?? []).map(p => NOMES_POSICAO[p] ?? String(p)).join(', ')
+const POR_CODIGO = Object.fromEntries(POSICOES.map(p => [p.codigo, p]))
+
+/** Género dos rótulos a partir do código do escalão: 'f', 'm' ou 'neutro'. */
+export function generoDoEscalao(escalao) {
+  if (escalao === 'seniores_f') return 'f'
+  if (escalao === 'seniores_m') return 'm'
+  return 'neutro'
+}
+
+/** Rótulo de uma posição no escalão (códigos desconhecidos ficam como estão). */
+export function nomePosicao(codigo, escalao) {
+  return POR_CODIGO[codigo]?.rotulos[generoDoEscalao(escalao)] ?? String(codigo)
+}
+
+/** "Central, Zona 4" a partir de ['central', 'zona_4'], com os rótulos do escalão. */
+export function formatarPosicoes(posicoes, escalao) {
+  return (posicoes ?? []).map(p => nomePosicao(p, escalao)).join(', ')
 }
 
 /**
@@ -30,10 +51,10 @@ export function inscritaNaData(inscricao, data) {
 }
 
 /** "#7 · Central, Zona 4", "#7", "Central" ou "" (texto simples, por escapar). */
-export function descricaoInscricao({ numero, posicoes } = {}) {
+export function descricaoInscricao({ numero, posicoes } = {}, escalao) {
   const partes = []
   if (numero !== null && numero !== undefined) partes.push(`#${numero}`)
-  const pos = formatarPosicoes(posicoes)
+  const pos = formatarPosicoes(posicoes, escalao)
   if (pos) partes.push(pos)
   return partes.join(' · ')
 }

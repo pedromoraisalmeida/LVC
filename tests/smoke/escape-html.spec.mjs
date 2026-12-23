@@ -22,9 +22,15 @@ async function comoPapel(browser, papel, fn, args) {
   }
 }
 
+// Desde a 3.4 a BD recusa apagar atletas com presenças (trigger
+// athletes_impedir_apagar_com_presencas): apagam-se primeiro as presenças que
+// tenham ficado de uma execução que falhou entre os dois cliques.
 async function apagarAtleta(browser) {
   const erro = await comoPapel(browser, 'coordenador', async (id) => {
-    const { error } = await window.supabaseClient.from('athletes').delete().eq('id', id)
+    const c = window.supabaseClient
+    const presencas = await c.from('attendances').delete().eq('athlete_id', id)
+    if (presencas.error) return `presenças: ${presencas.error.message}`
+    const { error } = await c.from('athletes').delete().eq('id', id)
     return error?.message ?? null
   }, ATLETA_ID)
   expect(erro).toBeNull()
