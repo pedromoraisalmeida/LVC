@@ -23,16 +23,14 @@ async function apagarPropostasTeste(page) {
 }
 
 /**
- * Sai (depois de o dashboard acabar de carregar, incluindo o aviso do
- * coordenador) e entra com outro papel. Precisa de seguirRede(page) no início
- * do teste.
+ * Troca para a sessão guardada de outro papel, depois de o dashboard acabar de
+ * carregar (incluindo o aviso do coordenador). Precisa de seguirRede(page) no
+ * início do teste.
  */
 async function trocarPara(page, papel) {
   await expect(page.locator('#teamsContainer .loading', { hasText: 'Carregando' })).toHaveCount(0)
   await esperarRede(page)
-  await page.getByRole('button', { name: 'Sair' }).click()
-  await expect(page.locator('#loginScreen')).toBeVisible()
-  await entrar(page, papel, { navegar: false })
+  await entrar(page, papel)
   await esperarRede(page)
 }
 

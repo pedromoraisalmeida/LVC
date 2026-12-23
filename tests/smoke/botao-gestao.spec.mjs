@@ -2,19 +2,22 @@
 // ao coordenador, mesmo quando outro utilizador entra no mesmo separador depois
 // de um logout (a app não recarrega a página ao sair).
 import { expect, test } from '@playwright/test'
-import { entrar, vigiarConsola } from './helpers.mjs'
+import { entrar, entrarManual, esperarRede, seguirRede, vigiarConsola } from './helpers.mjs'
 
 test.describe('Botão Gestão', () => {
   test('não fica visível para o treinador depois de um logout do admin', { tag: '@readonly' }, async ({ page }) => {
     const erros = vigiarConsola(page)
 
-    await entrar(page, 'admin')
+    seguirRede(page)
+    await entrarManual(page, 'admin')
     await expect(page.locator('#managementBtn')).toBeVisible()
 
+    // Sair com pedidos do dashboard em curso dava 401 na consola
+    await esperarRede(page)
     await page.getByRole('button', { name: 'Sair' }).click()
     await expect(page.locator('#loginScreen')).toBeVisible()
 
-    await entrar(page, 'treinador', { navegar: false })
+    await entrarManual(page, 'treinador', { navegar: false })
     await expect(page.locator('#managementBtn')).toHaveCount(0)
 
     await page.waitForLoadState('networkidle')
