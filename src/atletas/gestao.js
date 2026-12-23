@@ -7,8 +7,8 @@
 // duas regras (RLS e o trigger athletes_impedir_apagar_com_presencas); a
 // interface só explica antes de tentar.
 //
-// criarAtletaInscrita é a porta de entrada para criar atletas (formulário e,
-// a seguir, a importação por CSV): chama a função criar_atleta_inscrita, que
+// criarAtletaInscrita é a porta de entrada para criar atletas (formulário e
+// importação por CSV, src/atletas/importacao.js): chama a função criar_atleta_inscrita, que
 // cria a atleta, a inscrição e o contacto do EE numa só transação.
 //
 // As funções puras estão testadas em tests/unit/atletas-gestao.test.mjs.
@@ -54,7 +54,7 @@ export function emVigor(inscricao, hoje) {
 }
 
 // ---------------------------------------------------------------------------
-// Validação do formulário (e, a seguir, das linhas do CSV)
+// Validação do formulário e das linhas do CSV
 // ---------------------------------------------------------------------------
 
 const limpar = (v) => String(v ?? '').trim().replace(/\s+/g, ' ')

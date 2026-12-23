@@ -173,6 +173,7 @@
       <h1>🏐 Equipas</h1>
       <div class="header-acoes">
         <button id="novaEquipaBtn" class="btn-primary" onclick="showCreateTeamForm()">➕ Nova Equipa</button>
+        <button id="importarDeEquipasBtn" class="btn-primary" onclick="showImportAthletes(null, 'equipas')">📥 Importar atletas</button>
       </div>
     </div>
     <div class="container">
@@ -253,6 +254,7 @@
       <h1>👥 Atletas</h1>
       <div class="header-acoes">
         <button id="novaAtletaBtn" class="btn-primary" onclick="showCreateAthleteForm()">➕ Atleta</button>
+        <button id="importarAtletasBtn" class="btn-primary" onclick="showImportAthletesFromTeam()" style="display: none;">📥 Importar</button>
       </div>
     </div>
     <div class="container">
@@ -349,6 +351,42 @@
             <button type="button" onclick="closeRemoveAthleteForm()" class="btn-secondary">Cancelar</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ECRÃ: IMPORTAR ATLETAS POR CSV (coordenador e super_admin). O ficheiro
+       é lido só no browser; nada é gravado até confirmar. -->
+  <div id="importAthletesScreen" class="screen" style="display: none;">
+    <div class="header">
+      <button onclick="goBackFromImport()" class="btn-back">← Voltar</button>
+      <h1>📥 Importar atletas</h1>
+    </div>
+    <div class="container">
+      <div class="content">
+        <div id="importarPassos" class="importar-passos">
+          <div class="form-group">
+            <label for="importarEquipa">1. Equipa</label>
+            <select id="importarEquipa" onchange="importTeamChanged()" disabled></select>
+          </div>
+          <div class="form-group">
+            <label for="importarFicheiro">2. Ficheiro CSV</label>
+            <input type="file" id="importarFicheiro" accept=".csv,text/csv" onchange="importFileChosen()" disabled>
+          </div>
+          <div class="importar-ajuda">
+            <button type="button" class="btn-linha" onclick="downloadImportTemplate()">⬇ Descarregar modelo (CSV)</button>
+            <p class="form-nota">No Excel: «Guardar como» → «CSV UTF-8». Só o nome é obrigatório; as posições
+              separam-se com «/» (ex.: Central / Zona 4) e os contactos do EE são opcionais. O ficheiro não sai
+              deste dispositivo.</p>
+          </div>
+        </div>
+        <p id="importarErro" class="error" style="display: none;" aria-live="polite"></p>
+        <div id="importarPrevia"></div>
+        <div id="importarBarra" class="importar-barra" style="display: none;">
+          <button type="button" class="btn-secondary" onclick="cancelImport()">Cancelar</button>
+          <button type="button" id="importarConfirmar" class="btn-primary" onclick="confirmImport()">Importar</button>
+        </div>
+        <div id="importarResumo" class="importar-resumo" style="display: none;" aria-live="polite"></div>
       </div>
     </div>
   </div>
