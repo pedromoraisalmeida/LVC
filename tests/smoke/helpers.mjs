@@ -14,6 +14,9 @@ export const SEED = {
   treinoFuturo: 'e2e00000-0000-4000-8000-0000000000e5',
   jogoFuturo: 'e2e00000-0000-4000-8000-0000000000e7',
   eventoOutraEquipa: 'e2e00000-0000-4000-8000-0000000000f1',
+  // Desde a 4.1: série seg/qua 19:15 na E2E Outra Equipa (dia do seed + 20 a
+  // + 33), 4 treinos gerados no "Pavilhão Série E2E"; o 1.º passou para as 20:00
+  serieOutraEquipa: { id: 'e2e00000-0000-4000-8000-0000000000d1', local: 'Pavilhão Série E2E' },
   atleta: 'Atleta Teste Um',
   // Desde a 2.3 (athlete_teams e athlete_contacts):
   // em vigor em E2E Teste, com contactos do EE
