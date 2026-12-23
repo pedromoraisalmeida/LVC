@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SEED, abrirEquipa, entrar, vigiarConsola } from './helpers.mjs'
+import { SEED, abrirEquipa, abrirEvento, entrar, vigiarConsola } from './helpers.mjs'
 
 // Escreve no LVC-dev (tabela attendances do treino e5 do seed).
 // Não depende do dia em que o seed foi corrido: as datas que contam são as do
@@ -16,7 +16,7 @@ test.describe('Presenças', () => {
 
     await entrar(page, 'treinador')
     await abrirEquipa(page, SEED.equipa.nome)
-    await page.locator(`[data-event-id="${SEED.treinoFuturo}"]`).click()
+    await abrirEvento(page, SEED.treinoFuturo)
     await page.getByRole('button', { name: '📋 Ver Presenças' }).click()
     await expect(page.locator('#attendanceScreen')).toBeVisible()
 
@@ -47,7 +47,7 @@ test.describe('Presenças', () => {
     await abrirEquipa(page, SEED.equipa.nome)
 
     const abrirPresencas = async (eventId) => {
-      await page.locator(`[data-event-id="${eventId}"]`).click()
+      await abrirEvento(page, eventId)
       await page.getByRole('button', { name: '📋 Ver Presenças' }).click()
       await expect(page.locator('#attendanceScreen')).toBeVisible()
       await expect(page.locator('#attendanceContainer .loading')).toHaveCount(0)

@@ -372,33 +372,6 @@ h3 {
 
 /* Estado da equipa (tarefa 2.2): ao lado do escalão */
 
-/* EVENTS LIST */
-.events-list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.event-card {
-  background: var(--white);
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  border-left: 4px solid var(--accent-yellow);
-  transition: all 0.3s ease;
-}
-
-.event-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-}
-
-.event-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  margin-bottom: 12px;
-}
-
 .event-type {
   display: inline-block;
   background: var(--primary-blue);
@@ -415,35 +388,6 @@ h3 {
 
 .event-type.jogo {
   background: var(--danger);
-}
-
-.event-date {
-  color: var(--primary-dark);
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.event-details {
-  font-size: 14px;
-  color: var(--text-light);
-  margin-bottom: 8px;
-}
-
-.event-details div {
-  margin-bottom: 6px;
-}
-
-.event-details strong {
-  color: var(--text-dark);
-}
-
-.event-opponent {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--primary-dark);
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-color);
 }
 
 /* EVENT DETAILS CARD */
@@ -1205,20 +1149,6 @@ tbody tr:first-child {
 
   /* TEAMS GRID */
 
-  /* EVENTS LIST */
-  .events-list {
-    gap: 10px;
-  }
-
-  .event-card {
-    padding: 15px;
-  }
-
-  .event-header {
-    flex-direction: column;
-    gap: 8px;
-  }
-
   /* EVENT DETAILS */
   .event-details-card {
     padding: 15px;
@@ -1421,7 +1351,7 @@ tbody tr:first-child {
   }
 
   /* CARDS */
-  .event-card, .event-details-card {
+  .event-details-card {
     padding: 12px;
   }
 
@@ -2267,4 +2197,92 @@ tbody tr:first-child {
     padding-left: 24px;
     padding-right: 24px;
   }
+}
+
+/* CALENDÁRIO, SÉRIES DE TREINOS E PAUSAS (tarefa 4.2) */
+.etiqueta.evento-treino { color: #2e7d32; }
+.etiqueta.evento-jogo { color: #c62828; }
+.etiqueta.evento-cancelado { color: #616161; background: #eeeeee; border-color: #eeeeee; }
+.etiqueta.pausa-feriado { color: var(--primary-blue); }
+.etiqueta.pausa-ferias { color: #b26a00; }
+
+.lista-titulo {
+  margin: 8px 0;
+  color: var(--primary-dark);
+}
+
+/* Os 7 dias cabem sempre numa linha */
+.dias-opcoes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.dias-opcoes .posicao-opcao span {
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  border-radius: 8px;
+}
+
+#seriesForm input,
+#breakForm input,
+#breakForm select {
+  font-size: 16px; /* 16px evita o zoom do iOS ao focar */
+}
+
+#seriesForm .form-group-inline > div,
+#breakForm .form-group-inline > div {
+  min-width: 0;
+}
+
+/* As duas horas ficam lado a lado também no telemóvel */
+#seriesForm .series-horas {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+}
+
+#seriesForm .series-horas > div {
+  flex: 1 1 0;
+}
+
+#seriesForm input[type="date"],
+#seriesForm input[type="time"],
+#breakForm input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
+.previsao {
+  margin: 8px 0 12px;
+  padding: 12px;
+  background: #e8f0fb;
+  border-radius: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.previsao-resumo {
+  font-weight: 600;
+  color: var(--primary-dark);
+}
+
+.previsao-aviso {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: #fff8e1;
+  border: 1px solid #f0b400;
+  border-radius: 4px;
+  color: #7a4f00;
+}
+
+.previsao-aviso ul {
+  max-height: 9em;
+  margin: 4px 0;
+  padding-left: 20px;
+  overflow-y: auto;
 }

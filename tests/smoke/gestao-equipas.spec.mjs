@@ -48,7 +48,7 @@ test.describe('Equipas do coordenador', () => {
     await expect(teste.locator('.equipa-treinadores')).toHaveText(/^.+, .+$/)
     await expect(teste.locator('.equipa-falta')).toHaveCount(0)
     // Ações no menu "⋯"
-    expect(await acoesDaLinha(teste)).toEqual(['Editar', 'Treinadores', 'Arquivar', 'Atletas'])
+    expect(await acoesDaLinha(teste)).toEqual(['Editar', 'Treinadores', 'Arquivar', 'Atletas', 'Treinos'])
 
     const outra = cartao(page, SEED.outraEquipa.nome)
     await expect(estado(outra)).toHaveText('Ativa')

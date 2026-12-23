@@ -1,14 +1,14 @@
 // O cabeçalho de cada ecrã não pode tapar conteúdo, nem partir o título em duas
 // linhas, nem ter botões esticados, de 390 px (telemóvel) a 1920 px (desktop).
 import { expect, test } from '@playwright/test'
-import { SEED, abrirEquipa, entrar, vigiarConsola } from './helpers.mjs'
+import { SEED, abrirEquipa, abrirEvento, entrar, vigiarConsola } from './helpers.mjs'
 
 // Larguras extra verificadas no projeto "desktop" (além da do próprio projeto).
 const LARGURAS_DESKTOP = [768, 1024, 1920]
 
 async function abrirDetalhe(page) {
   await abrirEquipa(page, SEED.equipa.nome)
-  await page.locator(`[data-event-id="${SEED.treinoPassado}"]`).click()
+  await abrirEvento(page, SEED.treinoPassado)
   await expect(page.locator('#eventDetailsScreen')).toBeVisible()
 }
 
@@ -47,6 +47,22 @@ const ECRAS = [
     abrir: async (page) => {
       await page.locator('#teamsMgmtBtn').click()
       await page.locator('#importarDeEquipasBtn').click()
+    },
+  },
+  {
+    // Séries de treinos (4.2): a partir do botão do calendário
+    id: 'trainingSeriesScreen',
+    abrir: async (page) => {
+      await abrirEquipa(page, SEED.outraEquipa.nome)
+      await page.locator('#calendarTreinosBtn').click()
+    },
+  },
+  {
+    // Pausas da época (4.2): a partir do ecrã Equipas
+    id: 'seasonBreaksScreen',
+    abrir: async (page) => {
+      await page.locator('#teamsMgmtBtn').click()
+      await page.locator('#pausasBtn').click()
     },
   },
   {
@@ -91,6 +107,9 @@ function problemasDeLayout(id) {
   // 3. Nenhum botão do cabeçalho se estica por metade da largura ou mais.
   for (const botao of cabecalho.querySelectorAll('button')) {
     const r = botao.getBoundingClientRect()
+    if (r.width > 0 && (r.left < 0 || r.right > window.innerWidth)) {
+      problemas.push(`botão "${botao.textContent.trim()}" fora do ecrã (${Math.round(r.left)} a ${Math.round(r.right)} px)`)
+    }
     if (r.width > 0 && r.width >= cab.width / 2) {
       problemas.push(`botão "${botao.textContent.trim()}" com ${Math.round(r.width)} px de ${Math.round(cab.width)} px`)
     }
