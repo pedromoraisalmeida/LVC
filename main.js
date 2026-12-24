@@ -38,13 +38,18 @@ import {
   contarItens, equipasParaImportar, lerFicheiro, linhaImportacao, modeloCsv, nAtletas, notaLeitura,
 } from './src/atletas/importacao.js'
 import {
-  carregarEventos, formatarHora, formatarHorario, hojeLisboa, linhaEvento, separarEventos, textoAnteriores,
+  carregarEventos, dataCurta, formatarHora, formatarHorario, hojeLisboa, linhaEvento, separarEventos, textoAnteriores,
 } from './src/treinos/calendario.js'
 import {
   DIAS_SEMANA, apagarSerie, carregarEventosSeries, carregarSeries, contarPorFazer, equipaAceitaSeries, gravarSerie,
   linhaSerie, mensagemErroTreinos, nTreinos, podeEditarCalendario, previsaoSerie, textoConfirmarApagarSerie,
   textosPrevisao, tituloSerie, validarSerie,
 } from './src/treinos/series.js'
+import {
+  acoesTreino, alterarTreino, anularCancelamento, avisosNovaData, cancelarTreino, contarPresencas,
+  mensagemErroExcecao, rotuloCancelar, textoAlterado, textoAvisoCancelar, textoConfirmarAnular, textoNotaAlterar,
+  validarAlteracao, validarMotivoCancelamento,
+} from './src/treinos/excecoes.js'
 import {
   apagarPausa, carregarPausas, carregarSeriesDaEpoca, efeitoPausas, epocaEditavel, gravarPausa, linhaPausa,
   textoConfirmarApagarPausa, textosEfeito, validarPausa,
@@ -222,6 +227,9 @@ function goToCalendar() {
 // Mostrar detalhes do evento
 async function showEventDetails(eventId) {
   showScreen('eventDetailsScreen')
+  closeCancelTrainingForm()
+  closeChangeTrainingForm()
+  mostrarMensagem('eventoMensagem', '')
   await loadEventDetails(eventId)
 }
 
@@ -355,8 +363,19 @@ function renderTeamEvents() {
   aplicarPesquisas(container)
 }
 
+// Evento aberto no detalhe. contexto: o que a janela "Alterar" precisa.
+const detalheEvento = { evento: null, podeEditar: false, presencas: 0, contexto: null, pedido: 0 }
+
+const BOTOES_TREINO = {
+  alterar: '<button type="button" id="alterarTreinoBtn" class="btn-secondary" onclick="showChangeTrainingForm()">✏️ Alterar este treino</button>',
+  cancelar: '<button type="button" id="cancelarTreinoBtn" class="btn-secondary perigo" onclick="showCancelTrainingForm()">🚫 Cancelar treino</button>',
+  anular: '<button type="button" id="anularCancelamentoBtn" class="btn-secondary" onclick="undoCancelTraining()">↩️ Anular cancelamento</button>',
+}
+
 // Carregar detalhes do evento
 async function loadEventDetails(eventId) {
+  const pedido = ++detalheEvento.pedido
+  Object.assign(detalheEvento, { evento: null, podeEditar: false, presencas: 0, contexto: null })
   try {
     const container = document.getElementById('eventDetailsContainer')
     container.innerHTML = '<p class="loading">Carregando...</p>'
@@ -370,6 +389,15 @@ async function loadEventDetails(eventId) {
     if (error) throw error
 
     const event = data
+    const podeEditar = event.tipo === 'treino' && event.series_id
+      ? await podeEditarCalendario(supabaseClient, event.team_id)
+      : false
+    if (pedido !== detalheEvento.pedido) return
+    Object.assign(detalheEvento, { evento: event, podeEditar })
+    const cancelado = event.estado === 'cancelado'
+    const alterado = textoAlterado(event)
+    const acoes = acoesTreino(event, podeEditar)
+
     const dataObj = new Date(event.data)
     const dataFormatada = dataObj.toLocaleDateString('pt-PT', {
       weekday: 'long',
@@ -382,9 +410,17 @@ async function loadEventDetails(eventId) {
 
     let html = `
       <span class="event-type ${escapeHtml(event.tipo)}">${typeDisplay}</span>
+      ${cancelado ? '<span class="etiqueta evento-cancelado">Cancelado</span>' : ''}
+      ${alterado ? '<span class="etiqueta evento-alterado">Alterado</span>' : ''}
       <h2>${event.tipo === 'treino' ? 'Treino' : 'Jogo'}</h2>
+      ${cancelado ? `
+        <div class="previsao-aviso evento-nota" id="eventoCancelado">
+          <p><strong>Motivo:</strong> ${escapeHtml(event.motivo_cancelamento)}</p>
+          <p>Não conta para a assiduidade.</p>
+        </div>` : ''}
+      ${alterado ? `<p class="form-nota" id="eventoAlterado">${escapeHtml(alterado)}</p>` : ''}
 
-      <div class="detail-section">
+      <div class="detail-section${cancelado ? ' cancelado' : ''}">
         <div class="detail-row">
           <label>Data</label>
           <value>${dataFormatada}</value>
@@ -442,6 +478,10 @@ async function loadEventDetails(eventId) {
       `
     }
 
+    if (acoes.length > 0) {
+      html += `<div class="evento-acoes">${acoes.map(a => BOTOES_TREINO[a]).join('')}</div>`
+    }
+
     html += `
       <div style="display: flex; gap: 10px; margin-top: 30px;">
         <button class="btn-primary" style="flex: 1;" onclick="showAttendance(${jsArg(event.id)})">📋 Ver Presenças</button>
@@ -451,9 +491,176 @@ async function loadEventDetails(eventId) {
 
     container.innerHTML = html
   } catch (error) {
+    if (pedido !== detalheEvento.pedido) return
     console.error('❌ Erro ao carregar detalhes:', error.message)
     document.getElementById('eventDetailsContainer').innerHTML = `<p class="loading">❌ Erro: ${escapeHtml(error.message)}</p>`
   }
+}
+
+// --- Cancelar, anular e alterar um treino da série (4.3) ---
+
+const treinoAberto = () => (detalheEvento.podeEditar ? detalheEvento.evento : null)
+
+function renderAvisoCancelar() {
+  const n = detalheEvento.presencas
+  const aviso = document.getElementById('cancelTrainingAviso')
+  aviso.textContent = n > 0 ? `⚠️ ${textoAvisoCancelar(n)}` : ''
+  aviso.style.display = n > 0 ? 'block' : 'none'
+  document.getElementById('cancelTrainingBtn').textContent = rotuloCancelar(n)
+}
+
+async function showCancelTrainingForm() {
+  const evento = treinoAberto()
+  if (!evento || evento.estado !== 'agendado') return
+  try {
+    const n = await contarPresencas(supabaseClient, evento.id)
+    if (detalheEvento.evento !== evento) return
+    detalheEvento.presencas = n
+  } catch (error) {
+    alert(`❌ ${mensagemErroExcecao(error)}`)
+    return
+  }
+  document.getElementById('cancelTrainingNota').textContent =
+    `${dataCurta(evento.data)} · ${formatarHorario(evento.hora_inicio, evento.hora_fim)}. ` +
+    'O treino continua no calendário, como cancelado.'
+  document.getElementById('cancelTrainingMotivo').value = ''
+  mostrarErroJanela('cancelTrainingErro', '')
+  renderAvisoCancelar()
+  document.getElementById('cancelTrainingFormContainer').style.display = 'flex'
+  document.getElementById('cancelTrainingMotivo').focus()
+}
+
+function closeCancelTrainingForm() {
+  document.getElementById('cancelTrainingFormContainer').style.display = 'none'
+}
+
+async function cancelTraining(ev) {
+  ev.preventDefault()
+  const evento = treinoAberto()
+  const botao = document.getElementById('cancelTrainingBtn')
+  if (!evento || botao.disabled) return
+  const v = validarMotivoCancelamento(document.getElementById('cancelTrainingMotivo').value)
+  if (!v.ok) {
+    mostrarErroJanela('cancelTrainingErro', v.erro)
+    return
+  }
+  botao.disabled = true
+  try {
+    // O aviso tem de corresponder às presenças que existem agora
+    const n = await contarPresencas(supabaseClient, evento.id)
+    if (n !== detalheEvento.presencas) {
+      detalheEvento.presencas = n
+      renderAvisoCancelar()
+      mostrarErroJanela('cancelTrainingErro', 'As presenças deste treino mudaram entretanto. Confirma outra vez.')
+      return
+    }
+    await cancelarTreino(supabaseClient, evento.id, v.motivo)
+  } catch (error) {
+    console.warn('Erro ao cancelar o treino:', error.message)
+    mostrarErroJanela('cancelTrainingErro', mensagemErroExcecao(error))
+    return
+  } finally {
+    botao.disabled = false
+  }
+  closeCancelTrainingForm()
+  await loadEventDetails(evento.id)
+  mostrarMensagem('eventoMensagem', 'Treino cancelado.')
+}
+
+async function undoCancelTraining() {
+  const evento = treinoAberto()
+  if (!evento || evento.estado !== 'cancelado') return
+  try {
+    const n = await contarPresencas(supabaseClient, evento.id)
+    if (!confirm(textoConfirmarAnular(evento, n))) return
+    const depois = await anularCancelamento(supabaseClient, evento.id)
+    await loadEventDetails(evento.id)
+    mostrarMensagem('eventoMensagem', 'Cancelamento anulado: o treino voltou a ficar agendado.' +
+      (depois.alterado && !evento.alterado ? ' A série mudou entretanto, por isso ficou como alterado.' : ''))
+  } catch (error) {
+    alert(`❌ ${mensagemErroExcecao(error)}`)
+  }
+}
+
+async function showChangeTrainingForm() {
+  const evento = treinoAberto()
+  if (!evento || evento.estado !== 'agendado') return
+  let contexto, n
+  try {
+    const equipa = await carregarEquipaAtletas(supabaseClient, evento.team_id)
+    const [pausas, eventos, total] = await Promise.all([
+      carregarPausas(supabaseClient, equipa.epoca.id),
+      carregarEventos(supabaseClient, evento.team_id),
+      contarPresencas(supabaseClient, evento.id),
+    ])
+    contexto = { epoca: equipa.epoca, pausas, eventos }
+    n = total
+  } catch (error) {
+    alert(`❌ ${mensagemErroExcecao(error)}`)
+    return
+  }
+  if (detalheEvento.evento !== evento) return
+  detalheEvento.contexto = contexto
+  document.getElementById('changeTrainingNota').textContent = textoNotaAlterar(n)
+  const data = document.getElementById('changeTrainingData')
+  data.min = contexto.epoca.data_inicio
+  data.max = contexto.epoca.data_fim
+  data.value = evento.data
+  document.getElementById('changeTrainingInicio').value = formatarHora(evento.hora_inicio)
+  document.getElementById('changeTrainingFim').value = formatarHora(evento.hora_fim)
+  document.getElementById('changeTrainingLocal').value = evento.local ?? ''
+  previewChangeTraining()
+  document.getElementById('changeTrainingFormContainer').style.display = 'flex'
+}
+
+function closeChangeTrainingForm() {
+  document.getElementById('changeTrainingFormContainer').style.display = 'none'
+}
+
+// Avisos da nova data (outro treino, pausa): não impedem de guardar
+function previewChangeTraining() {
+  mostrarErroJanela('changeTrainingErro', '')
+  const avisos = avisosNovaData(
+    document.getElementById('changeTrainingData').value, detalheEvento.evento, detalheEvento.contexto)
+  const caixa = document.getElementById('changeTrainingAvisos')
+  caixa.innerHTML = avisos.map(a => `<p>⚠️ ${escapeHtml(a)}</p>`).join('')
+  caixa.style.display = avisos.length > 0 ? 'block' : 'none'
+  document.getElementById('changeTrainingBtn').textContent = avisos.length > 0 ? 'Guardar mesmo assim' : 'Guardar'
+}
+
+async function changeTraining(ev) {
+  ev.preventDefault()
+  const evento = treinoAberto()
+  const botao = document.getElementById('changeTrainingBtn')
+  if (!evento || !detalheEvento.contexto || botao.disabled) return
+  const valor = (id) => document.getElementById(id).value
+  const v = validarAlteracao({
+    data: valor('changeTrainingData'),
+    hora_inicio: valor('changeTrainingInicio'),
+    hora_fim: valor('changeTrainingFim'),
+    local: valor('changeTrainingLocal'),
+  }, evento, detalheEvento.contexto.epoca)
+  if (!v.ok) {
+    mostrarErroJanela('changeTrainingErro', v.erro)
+    return
+  }
+  if (!v.mudou) {
+    closeChangeTrainingForm()
+    return
+  }
+  botao.disabled = true
+  try {
+    await alterarTreino(supabaseClient, evento.id, v.valores)
+  } catch (error) {
+    console.warn('Erro ao alterar o treino:', error.message)
+    mostrarErroJanela('changeTrainingErro', mensagemErroExcecao(error))
+    return
+  } finally {
+    botao.disabled = false
+  }
+  closeChangeTrainingForm()
+  await loadEventDetails(evento.id)
+  mostrarMensagem('eventoMensagem', 'Treino alterado. Os outros treinos da série não mudaram.')
 }
 
 // Carregar presenças de um evento
@@ -465,12 +672,15 @@ async function loadAttendance(eventId) {
     // Get event details to show team members
     const { data: eventData, error: eventError } = await supabaseClient
       .from('events')
-      .select('id, team_id, data, tipo, oponente, teams(escalao)')
+      .select('id, team_id, data, tipo, oponente, estado, teams(escalao)')
       .eq('id', eventId)
       .single()
 
     if (eventError) throw eventError
     const escalaoEvento = eventData.teams?.escalao ?? null
+    // Cancelado (4.3): as presenças ficam guardadas, mas só se consultam
+    const cancelado = eventData.estado === 'cancelado'
+    const bloqueio = cancelado ? 'disabled' : ''
 
     // Inscrições da equipa do evento (desde a 2.3 a atleta é a pessoa e a
     // equipa vem de athlete_teams)
@@ -511,6 +721,8 @@ async function loadAttendance(eventId) {
       <p style="color: var(--text-light); margin-bottom: 20px;">
         ${new Date(eventData.data).toLocaleDateString('pt-PT')} ${eventData.adversario ? `vs ${escapeHtml(eventData.adversario)}` : ''}
       </p>
+      ${cancelado ? `
+        <p class="previsao-aviso evento-nota" id="presencasCancelado">Treino cancelado: as presenças estão guardadas, mas não contam para a assiduidade e não se podem mudar.</p>` : ''}
       <div class="attendance-list">
         ${athletesData.map(athlete => {
           const attendance = attendanceMap[athlete.id] || { status: 'não_marcado', justification_id: null }
@@ -525,21 +737,21 @@ async function loadAttendance(eventId) {
                 <div class="position">${escapeHtml(descricaoInscricao(athlete, escalaoEvento))}</div>
               </div>
               <div class="attendance-status">
-                <button class="status-btn ${attendance.status === 'confirmado' ? 'active present' : ''}"
+                <button class="status-btn ${attendance.status === 'confirmado' ? 'active present' : ''}" ${bloqueio}
                   onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'confirmado', null)">
                   ✅ Presente
                 </button>
-                <button class="status-btn ${attendance.status === 'ausente' ? 'active absent' : ''}"
+                <button class="status-btn ${attendance.status === 'ausente' ? 'active absent' : ''}" ${bloqueio}
                   onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'ausente', null)">
                   ❌ Falta
                 </button>
-                <button class="status-btn ${attendance.status === 'justificado' ? 'active justified' : ''}"
+                <button class="status-btn ${attendance.status === 'justificado' ? 'active justified' : ''}" ${bloqueio}
                   onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', null)">
                   📝 Justif.
                 </button>
               </div>
               ${attendance.status === 'justificado' ? `
-                <select onchange="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', this.value)"
+                <select ${bloqueio} onchange="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', this.value)"
                   style="margin-top: 10px; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color);">
                   <option value="">Escolher motivo...</option>
                   ${justificationOptions}
@@ -2826,6 +3038,7 @@ async function loadAttendanceReport() {
         events:event_id!inner (id, data, tipo, team_id)
       `)
       .eq('events.team_id', teamId)
+      .eq('events.estado', 'agendado') // os cancelados não contam (4.3)
       .gte('events.data', dates.start)
       .lte('events.data', dates.end)
 
@@ -3196,6 +3409,14 @@ window.exportToExcel = function() {
 // nova a partir de um handler inline, acrescenta-a aqui (o teste
 // tests/smoke/build.spec.mjs falha se faltar alguma).
 Object.assign(window, {
+  cancelTraining,
+  changeTraining,
+  closeCancelTrainingForm,
+  closeChangeTrainingForm,
+  previewChangeTraining,
+  showCancelTrainingForm,
+  showChangeTrainingForm,
+  undoCancelTraining,
   closeBreakForm,
   closeSeriesForm,
   deleteBreak,
