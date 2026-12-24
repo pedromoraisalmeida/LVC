@@ -167,14 +167,18 @@ export async function diaDoSeed(page) {
 }
 
 /**
- * Fixa o relógio do browser ao meio-dia do dia do seed, para os testes que
+ * Fixa o relógio do browser ao meio-dia do dia do seed (ou à hora atual, se o
+ * meio-dia ainda não chegou), para os testes que
  * dependem de "hoje" (ex.: o período "Mês Atual" do relatório) não dependerem
  * de o seed ter sido corrido há pouco. Só mexe no Date da página; o servidor
  * (tokens, RLS) continua com a hora real.
  */
 export async function fixarDiaDoSeed(page) {
   const dia = await diaDoSeed(page)
-  await page.clock.setFixedTime(`${dia}T12:00:00Z`)
+  // Nunca depois da hora real: com o seed corrido hoje de manhã, o meio-dia
+  // ainda não chegou, a app dava o token da sessão guardada como expirado e a
+  // renovação falhava (pedidos sem sessão, 401).
+  await page.clock.setFixedTime(Math.min(Date.parse(`${dia}T12:00:00Z`), Date.now()))
   return dia
 }
 
