@@ -131,9 +131,66 @@
     </div>
     <div class="container">
       <div class="content">
+        <p id="eventoMensagem" class="success gestao-aviso" style="display: none;" aria-live="polite"></p>
         <div id="eventDetailsContainer" class="event-details-card">
           <p class="loading">Carregando...</p>
         </div>
+      </div>
+    </div>
+
+    <!-- Janela "Cancelar treino" (4.3) -->
+    <div id="cancelTrainingFormContainer" class="event-form-modal" style="display: none;">
+      <div class="modal-content">
+        <button type="button" onclick="closeCancelTrainingForm()" class="btn-close" aria-label="Fechar">✕</button>
+        <h2>Cancelar treino</h2>
+        <p id="cancelTrainingNota" class="form-nota"></p>
+        <form id="cancelTrainingForm" onsubmit="cancelTraining(event)" novalidate>
+          <p id="cancelTrainingAviso" class="previsao-aviso evento-nota" style="display: none;" aria-live="polite"></p>
+          <div class="form-group">
+            <label for="cancelTrainingMotivo">Motivo</label>
+            <input type="text" id="cancelTrainingMotivo" required maxlength="200" autocomplete="off" placeholder="Ex.: pavilhão ocupado">
+          </div>
+          <p id="cancelTrainingErro" class="error" style="display: none;" aria-live="polite"></p>
+          <div class="form-actions">
+            <button type="submit" id="cancelTrainingBtn" class="btn-delete">Cancelar treino</button>
+            <button type="button" onclick="closeCancelTrainingForm()" class="btn-secondary">Voltar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Janela "Alterar este treino" (4.3) -->
+    <div id="changeTrainingFormContainer" class="event-form-modal" style="display: none;">
+      <div class="modal-content">
+        <button type="button" onclick="closeChangeTrainingForm()" class="btn-close" aria-label="Fechar">✕</button>
+        <h2>Alterar este treino</h2>
+        <p id="changeTrainingNota" class="form-nota"></p>
+        <form id="changeTrainingForm" onsubmit="changeTraining(event)" oninput="previewChangeTraining()" novalidate>
+          <div class="form-group">
+            <label for="changeTrainingData">Data</label>
+            <input type="date" id="changeTrainingData" required>
+          </div>
+          <div class="form-group-inline series-horas">
+            <div class="form-group">
+              <label for="changeTrainingInicio">Início</label>
+              <input type="time" id="changeTrainingInicio" required>
+            </div>
+            <div class="form-group">
+              <label for="changeTrainingFim">Fim (opcional)</label>
+              <input type="time" id="changeTrainingFim">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="changeTrainingLocal">Local</label>
+            <input type="text" id="changeTrainingLocal" required maxlength="120" autocomplete="off">
+          </div>
+          <div id="changeTrainingAvisos" class="previsao-aviso evento-nota" style="display: none;" aria-live="polite"></div>
+          <p id="changeTrainingErro" class="error" style="display: none;" aria-live="polite"></p>
+          <div class="form-actions">
+            <button type="submit" id="changeTrainingBtn" class="btn-primary">Guardar</button>
+            <button type="button" onclick="closeChangeTrainingForm()" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

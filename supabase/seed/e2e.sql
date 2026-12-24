@@ -10,7 +10,8 @@
 --     em teams_alertas), com 2 atletas, 1 treino passado com presenças e 1
 --     treino futuro, para testar que um treinador não vê equipas que não são
 --     suas e que o relatório filtra pela equipa; (desde a 4.1) tem também uma
---     série de treinos seg/qua (4 treinos gerados, um deles uma exceção);
+--     série de treinos seg/qua (4 treinos gerados: um é uma exceção e,
+--     desde a 4.3, outro está cancelado);
 --   * (desde a 2.3) as atletas são pessoas com inscrições (athlete_teams):
 --     "Atleta Teste Saída" saiu de E2E Teste há 10 dias (aparece nos treinos
 --     anteriores e não nos futuros; o treinador vê o nome, mas não os contactos
@@ -196,7 +197,8 @@ insert into public.events (id, team_id, tipo, data, hora, local, oponente, descr
 -- como postgres, e o trigger gera os treinos sem verificar permissões. Nas
 -- últimas 3 semanas da época atual a série não cabe e o seed falha: nessa
 -- altura, a época atual tem de ser a seguinte.
--- O 1.º treino passa para as 20:00 (exceção: alterado = true).
+-- O 1.º treino passa para as 20:00 (exceção: alterado = true) e o último está
+-- cancelado, com motivo (4.3).
 -- -----------------------------------------------------------------------------
 
 insert into public.training_series
@@ -209,6 +211,11 @@ update public.events set hora_inicio = '20:00', hora_fim = '21:30'
 where id = (select id from public.events
             where series_id = 'e2e00000-0000-4000-8000-0000000000d1'
             order by data limit 1);
+
+update public.events set estado = 'cancelado', motivo_cancelamento = 'Pavilhão ocupado (E2E)'
+where id = (select id from public.events
+            where series_id = 'e2e00000-0000-4000-8000-0000000000d1'
+            order by data desc limit 1);
 
 -- -----------------------------------------------------------------------------
 -- Presenças nos dois primeiros treinos (estados usados pela app hoje:

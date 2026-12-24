@@ -56,6 +56,18 @@ describe('linhaEvento', () => {
   it('jogo cancelado', () => {
     const l = linhaEvento({ ...base, tipo: 'jogo', estado: 'cancelado', adversario: 'Académica' })
     expect(l.etiquetas.map(e => e.texto)).toEqual(['Jogo', 'Cancelado'])
-    expect(l.meta).toEqual(['18:30', 'vs Académica', 'Pavilhão'])
+    expect(l.meta).toEqual([{ texto: '18:30', classe: 'riscado' }, 'vs Académica', { texto: 'Pavilhão', classe: 'riscado' }])
+  })
+
+  it('treino cancelado: riscado, com o motivo; alterado: só a etiqueta', () => {
+    const treino = { ...base, tipo: 'treino', adversario: null, alterado: true }
+    const c = linhaEvento({ ...treino, estado: 'cancelado', motivo_cancelamento: 'Pavilhão ocupado' })
+    expect(c.classe).toBe('cancelado')
+    expect(c.etiquetas.map(e => e.texto)).toEqual(['Treino', 'Cancelado'])
+    expect(c.meta[1]).toBe('Pavilhão ocupado')
+    const a = linhaEvento({ ...treino, estado: 'agendado' })
+    expect(a.classe).toBe('')
+    expect(a.etiquetas.map(e => e.texto)).toEqual(['Treino', 'Alterado'])
+    expect(a.meta).toEqual(['18:30', '', 'Pavilhão'])
   })
 })

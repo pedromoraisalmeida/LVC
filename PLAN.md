@@ -76,6 +76,7 @@ Convenções:
   - Uma atleta pode estar inscrita em 2 equipas da mesma época (A7). As presenças e a % são sempre calculadas por equipa.
 - **`training_series`**: `id`, `team_id`, `dias_semana` (`smallint[]`, 1=seg … 7=dom), `hora_inicio`, `hora_fim`, `local`, `data_inicio`, `data_fim` (por defeito, as datas da época).
 - **`events`**: `id`, `team_id`, `tipo` (`treino` | `jogo`), `series_id`, `data`, `hora_inicio`, `hora_fim`, `local`, `adversario`, `casa_fora`, `estado` (`agendado` | `cancelado`), `motivo_cancelamento`, `alterado` (marca uma exceção à série), `notas`.
+  - (4.3) Um evento cancelado tem sempre motivo. As presenças que já tinha ficam guardadas, não contam para as estatísticas e só voltam a poder mudar se o cancelamento for anulado.
   - A função `gerar_eventos_serie(series_id)` cria os treinos da série. Quando a série é editada, regenera só os eventos futuros sem presenças marcadas e que não sejam exceções.
   - (4.1) `data_original`: dia da série de onde o treino veio, único por série, para um treino mudado de dia não ser gerado outra vez. `hora`, `oponente` e `descricao` ficam iguais a `hora_inicio`, `adversario` e `notas` (trigger); a interface deixou de as ler na 4.2 e saem na 4.4.
 - **`epoca_pausas`** (4.1): `epoca_id`, `nome`, `tipo` (`feriado` | `ferias`), `data_inicio`, `data_fim`. Os feriados nacionais são pré-preenchidos em cada época; o coordenador acrescenta o municipal e as férias. As séries com `saltar_pausas` (por defeito) não geram treinos nesses dias.

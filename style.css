@@ -2203,6 +2203,7 @@ tbody tr:first-child {
 .etiqueta.evento-treino { color: #2e7d32; }
 .etiqueta.evento-jogo { color: #c62828; }
 .etiqueta.evento-cancelado { color: #616161; background: #eeeeee; border-color: #eeeeee; }
+.etiqueta.evento-alterado { color: #b26a00; }
 .etiqueta.pausa-feriado { color: var(--primary-blue); }
 .etiqueta.pausa-ferias { color: #b26a00; }
 
@@ -2226,28 +2227,35 @@ tbody tr:first-child {
 }
 
 #seriesForm input,
+#changeTrainingForm input,
+#cancelTrainingForm input,
 #breakForm input,
 #breakForm select {
   font-size: 16px; /* 16px evita o zoom do iOS ao focar */
 }
 
 #seriesForm .form-group-inline > div,
+#changeTrainingForm .form-group-inline > div,
 #breakForm .form-group-inline > div {
   min-width: 0;
 }
 
 /* As duas horas ficam lado a lado também no telemóvel */
-#seriesForm .series-horas {
+#seriesForm .series-horas,
+#changeTrainingForm .series-horas {
   display: flex;
   flex-direction: row;
   gap: 12px;
 }
 
-#seriesForm .series-horas > div {
+#seriesForm .series-horas > div,
+#changeTrainingForm .series-horas > div {
   flex: 1 1 0;
 }
 
 #seriesForm input[type="date"],
+#changeTrainingForm input[type="date"],
+#changeTrainingForm input[type="time"],
 #seriesForm input[type="time"],
 #breakForm input[type="date"] {
   width: 100%;
@@ -2285,4 +2293,49 @@ tbody tr:first-child {
   margin: 4px 0;
   padding-left: 20px;
   overflow-y: auto;
+}
+
+/* EXCEÇÕES E CANCELAMENTOS (tarefa 4.3) */
+.item-lista.cancelado .item-titulo,
+.item-lista.cancelado .riscado,
+.detail-section.cancelado value {
+  text-decoration: line-through;
+  color: var(--text-light);
+}
+
+/* O " · " que separa as partes não leva risco */
+.item-lista.cancelado .riscado::before {
+  display: inline-block;
+  white-space: pre;
+}
+
+.evento-nota {
+  margin: 0 0 16px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.evento-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.evento-acoes button {
+  flex: 1 1 200px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.evento-acoes .perigo {
+  color: #c62828;
+}
+
+.status-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
