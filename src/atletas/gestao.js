@@ -434,7 +434,7 @@ export async function anularSaida(cliente, athleteId, teamId) {
 /** Presenças registadas (em todas as equipas) e outras inscrições da atleta. */
 export async function dependenciasAtleta(cliente, athleteId, teamId) {
   const [presencas, inscricoes] = await Promise.all([
-    cliente.from('attendances').select('id', { count: 'exact', head: true }).eq('athlete_id', athleteId),
+    cliente.from('attendances').select('event_id', { count: 'exact', head: true }).eq('athlete_id', athleteId),
     cliente.from('athlete_teams').select('team_id', { count: 'exact', head: true })
       .eq('athlete_id', athleteId).neq('team_id', teamId),
   ])

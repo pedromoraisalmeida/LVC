@@ -143,7 +143,7 @@ export function mensagemErroExcecao(error) {
 export async function contarPresencas(cliente, eventId) {
   const { count, error } = await cliente
     .from('attendances')
-    .select('id', { count: 'exact', head: true })
+    .select('athlete_id', { count: 'exact', head: true })
     .eq('event_id', eventId)
   if (error) throw error
   return count

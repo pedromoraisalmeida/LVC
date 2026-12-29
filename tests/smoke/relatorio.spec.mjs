@@ -4,8 +4,9 @@ import { SEED, entrar, fixarDiaDoSeed, linhaDaLista, vigiarConsola } from './hel
 // Valores que resultam do seed (supabase/seed/e2e.sql), com o relógio do
 // browser no dia do seed (fixarDiaDoSeed):
 // - E2E Teste: treinos e1 (dia - 14) e e2 (dia - 7), 8 atletas em cada, 12
-//   'confirmado' e 4 'ausente'; treino e8 (dia - 45, fora do "Mês Atual" e
-//   dentro do "Trimestre"): 4 'confirmado', 3 'ausente' e 1 'justificado'.
+//   'presente' e 4 'falta'; treino e8 (dia - 45, fora do "Mês Atual" e dentro
+//   do "Trimestre"): 2 'presente', 1 'atraso' e 1 'saida_antecipada' (contam
+//   como presença, A3), 3 'falta' e 1 'falta_justificada'.
 // - E2E Outra Equipa: treino f0 (dia - 4): Outra Um e Atleta Dupla presentes,
 //   Outra Dois ausente. A Atleta Dupla está inscrita nas duas equipas, mas só
 //   tem presenças na Outra Equipa: não pode aparecer no relatório de E2E Teste.
@@ -89,8 +90,8 @@ test.describe('Relatório de assiduidade', () => {
     await expect(page.locator(`${LISTA} .item-lista`)).toHaveCount(8)
     await verificarAtleta(page, 'Atleta Teste Um', 100, 3, 0, 0)       // 2 + presente no e8
     await verificarAtleta(page, 'Atleta Teste Dois', 67, 2, 1, 0)      // 1/1 + presente
-    await verificarAtleta(page, 'Atleta Teste Cinco', 67, 2, 1, 0)     // 2/0 + ausente
-    await verificarAtleta(page, 'Atleta Teste Sete', 33, 1, 2, 0)      // 1/1 + ausente
+    await verificarAtleta(page, 'Atleta Teste Cinco', 67, 2, 1, 0)     // 2/0 + falta
+    await verificarAtleta(page, 'Atleta Teste Sete', 33, 1, 2, 0)      // 1/1 + falta
     await verificarAtleta(page, 'Atleta Teste Oito', 67, 2, 0, 1)      // 2/0 + justificada
     await expect(linhaDaLista(page, LISTA, SEED.atletaDupla.nome)).toHaveCount(0)
 
@@ -104,7 +105,7 @@ test.describe('Relatório de assiduidade', () => {
     await expect(linhaDaLista(page, LISTA, 'Atleta Teste Um')).toHaveCount(0)
 
     // E2E Teste, Última Semana: só o e2 (dia - 7, no limite do período; o e1
-    // já fica de fora): 6 presentes e 2 ausentes
+    // já fica de fora): 6 presentes e 2 faltas
     await escolher(page, SEED.equipa.nome, 'semana')
     await verificarKpis(page, { media: 75, presencas: 6, faltas: 2, justificadas: 0 })
     await expect(page.locator(`${LISTA} .item-lista`)).toHaveCount(8)

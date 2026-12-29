@@ -218,37 +218,49 @@ where id = (select id from public.events
             order by data desc limit 1);
 
 -- -----------------------------------------------------------------------------
--- Presenças nos dois primeiros treinos (estados usados pela app hoje:
--- confirmado / ausente)
+-- Presenças nos dois primeiros treinos (estado e motivo, desde a 5.1; status e
+-- justification_id são preenchidos pelo trigger)
 -- -----------------------------------------------------------------------------
 
 -- Só as 8 atletas originais (nº 1 a 8), para o relatório continuar a dar 12/4.
-insert into public.attendances (event_id, athlete_id, status)
+insert into public.attendances (event_id, athlete_id, estado)
 select e.event_id, at.athlete_id,
-       case when (at.numero + e.n) % 4 = 0 then 'ausente' else 'confirmado' end
+       case when (at.numero + e.n) % 4 = 0 then 'falta' else 'presente' end
 from (values ('e2e00000-0000-4000-8000-0000000000e1'::uuid, 1),
              ('e2e00000-0000-4000-8000-0000000000e2'::uuid, 2)) as e(event_id, n)
 cross join public.athlete_teams at
 where at.team_id = 'e2e00000-0000-4000-8000-000000000001'
   and at.numero between 1 and 8;
 
--- Treino e8 (há 45 dias, fora do "Mês Atual"): nº 1 a 4 presentes, 5 a 7
--- ausentes, 8 justificada. No "Trimestre", E2E Teste dá 16/7/1 (67%).
-insert into public.attendances (event_id, athlete_id, status)
+-- Treino e8 (há 45 dias, fora do "Mês Atual"): nº 1 e 2 presentes, 3 com
+-- atraso, 4 com saída antecipada (contam como presença, A3), 5 a 7 faltaram, 8
+-- com falta justificada (doença). No "Trimestre", E2E Teste dá 16/7/1 (67%).
+insert into public.attendances (event_id, athlete_id, estado, motivo)
 select 'e2e00000-0000-4000-8000-0000000000e8', at.athlete_id,
-       case when at.numero <= 4 then 'confirmado'
-            when at.numero <= 7 then 'ausente'
-            else 'justificado' end
+       case when at.numero <= 2 then 'presente'
+            when at.numero = 3 then 'atraso'
+            when at.numero = 4 then 'saida_antecipada'
+            when at.numero <= 7 then 'falta'
+            else 'falta_justificada' end,
+       case when at.numero = 8 then 'doenca' end
 from public.athlete_teams at
 where at.team_id = 'e2e00000-0000-4000-8000-000000000001'
   and at.numero between 1 and 8;
 
 -- Treino f0 da Outra Equipa: Outra Um e Atleta Dupla presentes, Outra Dois
--- ausente (2/1/0, 67%).
-insert into public.attendances (event_id, athlete_id, status) values
-  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000b1', 'confirmado'),
-  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000b2', 'ausente'),
-  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000c1', 'confirmado');
+-- faltou (2/1/0, 67%).
+insert into public.attendances (event_id, athlete_id, estado) values
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000b1', 'presente'),
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000b2', 'falta'),
+  ('e2e00000-0000-4000-8000-0000000000f0', 'e2e00000-0000-4000-8000-0000000000c1', 'presente');
+
+-- Registo de alterações (5.1): sai o das equipas do seed (incluindo as linhas
+-- que este ficheiro acabou de gerar) e o das equipas temporárias dos testes, que
+-- já não existem.
+delete from public.attendance_log l
+where l.team_id in ('e2e00000-0000-4000-8000-000000000001',
+                    'e2e00000-0000-4000-8000-000000000002')
+   or not exists (select 1 from public.teams t where t.id = l.team_id);
 
 -- -----------------------------------------------------------------------------
 -- Utilizadores de teste (só se já existirem)

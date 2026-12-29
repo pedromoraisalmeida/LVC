@@ -119,7 +119,9 @@ test.describe('Exceções e cancelamentos', () => {
           data_inicio: hoje, data_fim: fim.toISOString().slice(0, 10), saltar_pausas: false,
         }).select('id').single())
         const treinos = ok(await c.from('events').select('id, data').eq('series_id', serie.id).order('data'))
-        ok(await c.from('attendances').insert({ event_id: treinos[0].id, athlete_id: atleta, status: 'confirmado' }))
+        // Só se marca presença a quem está inscrita na equipa (5.1)
+        ok(await c.from('athlete_teams').insert({ athlete_id: atleta, team_id: team.id, entrada_em: hoje }))
+        ok(await c.from('attendances').insert({ event_id: treinos[0].id, athlete_id: atleta, estado: 'presente' }))
         const natal = ok(await c.from('epoca_pausas').select('data_inicio').eq('epoca_id', epoca.id).eq('nome', 'Natal').single())
         return { serie: serie.id, treinos, natal: natal.data_inicio }
       }, { nome: equipa, atleta: SEED.atletaUm.id })
@@ -166,12 +168,12 @@ test.describe('Exceções e cancelamentos', () => {
       await presencasNoRelatorio(0)
       const presenca = await page.evaluate(async (id) => {
         const c = window.supabaseClient
-        const mudar = await c.from('attendances').update({ status: 'ausente' }).eq('event_id', id)
+        const mudar = await c.from('attendances').update({ estado: 'falta' }).eq('event_id', id)
         const apagar = await c.from('attendances').delete().eq('event_id', id)
-        const { data } = await c.from('attendances').select('status').eq('event_id', id)
+        const { data } = await c.from('attendances').select('estado').eq('event_id', id)
         return { mudar: mudar.error?.code, apagar: apagar.error?.code, data }
       }, treinos[0].id)
-      expect(presenca).toEqual({ mudar: '23514', apagar: '23514', data: [{ status: 'confirmado' }] })
+      expect(presenca).toEqual({ mudar: '23514', apagar: '23514', data: [{ estado: 'presente' }] })
 
       // --- Anular: volta a contar
       const dialogos = []

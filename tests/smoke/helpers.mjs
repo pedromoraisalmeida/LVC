@@ -10,6 +10,9 @@ export const SEED = {
   equipaEpocaAnterior: { id: 'e2e00000-0000-4000-8000-000000000003', nome: 'E2E Época Anterior' },
   // Treino e1 (dia do seed - 14), com presenças marcadas pelo seed
   treinoPassado: 'e2e00000-0000-4000-8000-0000000000e1',
+  // Treino e8 (dia do seed - 45), com um atraso, uma saída antecipada e uma
+  // falta justificada (5.1)
+  treinoAntigo: 'e2e00000-0000-4000-8000-0000000000e8',
   // Treino e5 (dia do seed + 2), sem presenças marcadas pelo seed. Só é futuro
   // enquanto o seed for recente: os testes não podem contar com isso.
   treinoFuturo: 'e2e00000-0000-4000-8000-0000000000e5',

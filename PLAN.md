@@ -84,7 +84,9 @@ Convenções:
   - Um `CHECK` obriga a ter motivo quando o estado é `falta_justificada` e a não ter nos outros estados.
   - Um trigger rejeita atletas que não estavam inscritas na equipa na data do evento.
   - A escrita é feita por upsert.
+  - (5.1) A regra da inscrição vale ao criar; uma presença já marcada pode ser corrigida se a inscrição ou a data do evento mudarem depois. `events.data` já é a data de Lisboa. `status`, `justification_id` e `id` ficam até à 5.2, sincronizados por trigger.
 - **`attendance_log`**: `event_id`, `athlete_id`, `estado_antes`/`estado_depois`, `motivo_antes`/`motivo_depois`, `alterado_por`, `alterado_em`, `operacao`. É preenchida por um trigger `SECURITY DEFINER`; os clientes não têm permissão de escrita.
+  - (5.1) `alterado_por` é sempre `auth.uid()`. Tem `team_id` (para o RLS) e não tem FK para o evento, a atleta nem a equipa. As contas apagadas ficam a nulo.
 - **`unavailabilities`** (só jogos): PK (`event_id`, `athlete_id`), `motivo` (mesma categoria).
 - **`callups`** (convocatória): PK (`event_id`, `athlete_id`). Um trigger rejeita atletas indisponíveis ou que não estejam inscritas na equipa.
 - **Vistas de estatística** (`security_invoker`): `v_assiduidade_atleta`, `v_assiduidade_equipa_mes` e `v_treinos_por_marcar`. Regra de cálculo (A3):
@@ -131,6 +133,7 @@ O registo público é desligado no Auth do Supabase e o formulário sai do front
 - O responsável pelo tratamento é o clube (direção). O consentimento é recolhido na inscrição.
 - O contacto do EE é apagado no fim da época seguinte à saída da atleta, e o histórico de presenças é anonimizado.
 - Implementação: a função `anonimizar_atletas_saidas(epoca_id)` limpa `ee_*`, substitui o nome por um identificador e marca `anonimizada_em`. Corre no fecho de cada época (tarefa 3.7) e não apaga as presenças.
+- `attendance_log` (5.1): não tem nomes, mas o `athlete_id` liga à atleta e os motivos `doenca` e `lesao` são dados de saúde. A 3.7 tem de, por esta ordem e na mesma transação: (1) passar os motivos de `attendances` da atleta a `outro` (o CHECK exige um motivo); (2) pôr a nulo `motivo_antes` e `motivo_depois` das linhas dela em `attendance_log`, incluindo as que o passo 1 acabou de criar. As linhas ficam, para os estados e as datas continuarem coerentes. Só uma função `SECURITY DEFINER` o pode fazer, porque os clientes não escrevem no registo. As cópias `migracao_5_1*` têm os motivos originais e têm de ser apagadas antes.
 
 ### Migrações
 - Ficheiros em `supabase/migrations/AAAAMMDDHHMMSS_<nome>.sql`, no formato da CLI do Supabase.
@@ -217,8 +220,8 @@ Fora da numeração: importação de atletas por CSV (coordenador e super_admin;
 ### Fase 5 — Assiduidade
 | # | PR | Feito quando | Testar no preview |
 |---|---|---|---|
-| 5.1 ★ | Migração `attendances` nova + `attendance_log` + triggers; apaga `justifications` | Testes SQL: cada alteração gera uma linha no log com `alterado_por` | Não se aplica |
-| 5.2 ★ | Marcação rápida: botões grandes, "todas presentes", painel inferior com os 5 estados, categoria obrigatória na falta justificada, gravação imediata com indicador | Equipa de 12 marcada em menos de 1 min no teste em telemóvel | No telemóvel: marcar um treino inteiro com uma mão |
+| 5.1 ★ | Migração `attendances` nova + `attendance_log` + triggers (`justifications` e as colunas antigas saem na 5.2) | Testes SQL: cada alteração gera uma linha no log com `alterado_por` | Não se aplica |
+| 5.2 ★ | Migração de limpeza: apaga `justifications`, `attendances.status`, `justification_id`, `user_id`, `notas`, `marcado_em`, `confirmado_em` e `id`, e o trigger `attendances_sincronizar` (o main já não os usa desde a 5.1). Marcação rápida: botões grandes, "todas presentes", painel inferior com os 5 estados, categoria obrigatória na falta justificada, gravação imediata com indicador | Equipa de 12 marcada em menos de 1 min no teste em telemóvel | No telemóvel: marcar um treino inteiro com uma mão |
 | 5.4 ★ | Grelha atletas × treinos: cor e letra por estado, legenda, % por atleta, primeira coluna fixa, scroll só dentro da grelha, contagem de "treinos por marcar" | Sem scroll horizontal da página a 360 px | Ver um mês de treinos no telemóvel |
 | 5.3 | Indisponibilidade e convocatória de jogo | As indisponíveis não aparecem como convocáveis (UI e trigger) | Marcar uma indisponível → sai da convocatória |
 | 5.5 | Dashboard do treinador: % por equipa e por mês, atletas abaixo de um limiar, treinos por marcar | Os números batem com a grelha (teste) | Comparar com a grelha |

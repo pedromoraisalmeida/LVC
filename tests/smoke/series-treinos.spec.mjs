@@ -147,8 +147,11 @@ test.describe('Séries de treinos', () => {
       // --- Mudar a hora: o treino com presenças fica como está
       await page.evaluate(async ({ teamId, atleta }) => {
         const c = window.supabaseClient
-        const { data } = await c.from('events').select('id').eq('team_id', teamId).order('data').limit(1).single()
-        const { error } = await c.from('attendances').insert({ event_id: data.id, athlete_id: atleta, status: 'confirmado' })
+        const { data } = await c.from('events').select('id, data').eq('team_id', teamId).order('data').limit(1).single()
+        // Só se marca presença a quem está inscrita na equipa (5.1)
+        const inscrita = await c.from('athlete_teams').insert({ athlete_id: atleta, team_id: teamId, entrada_em: data.data })
+        if (inscrita.error) throw new Error(inscrita.error.message)
+        const { error } = await c.from('attendances').insert({ event_id: data.id, athlete_id: atleta, estado: 'presente' })
         if (error) throw new Error(error.message)
       }, { teamId, atleta: SEED.atletaUm.id })
       await abrirSeries(page)

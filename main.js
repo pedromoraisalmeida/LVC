@@ -51,6 +51,9 @@ import {
   validarAlteracao, validarMotivoCancelamento,
 } from './src/treinos/excecoes.js'
 import {
+  MOTIVOS_FALTA, apagarPresenca, carregarPresencas, etiquetaSemBotao, gravarPresenca, mensagemErroPresenca,
+} from './src/presencas/presencas.js'
+import {
   apagarPausa, carregarPausas, carregarSeriesDaEpoca, efeitoPausas, epocaEditavel, gravarPausa, linhaPausa,
   textoConfirmarApagarPausa, textosEfeito, validarPausa,
 } from './src/treinos/pausas.js'
@@ -691,29 +694,12 @@ async function loadAttendance(eventId) {
 
     if (inscricoesError) throw inscricoesError
 
-    // Get attendances for this event
-    const { data: attendanceData, error: attendanceError } = await supabaseClient
-      .from('attendances')
-      .select('athlete_id, status, justification_id, athletes(nome)')
-      .eq('event_id', eventId)
-
-    if (attendanceError) throw attendanceError
+    const attendanceData = await carregarPresencas(supabaseClient, eventId)
 
     // Inscritas na data do evento, mais as que já têm presença marcada
     const athletesData = atletasDoEvento(inscricoesData, attendanceData, eventData.data)
 
-    // Get justifications
-    const { data: justificationsData, error: justificationsError } = await supabaseClient
-      .from('justifications')
-      .select('id, tipo, descricao')
-
-    if (justificationsError) throw justificationsError
-
-    // Build attendance map
-    const attendanceMap = {}
-    attendanceData.forEach(a => {
-      attendanceMap[a.athlete_id] = { status: a.status, justification_id: a.justification_id }
-    })
+    const presencas = Object.fromEntries(attendanceData.map(a => [a.athlete_id, a]))
 
     // Render attendance list
     const html = `
@@ -725,38 +711,43 @@ async function loadAttendance(eventId) {
         <p class="previsao-aviso evento-nota" id="presencasCancelado">Treino cancelado: as presenças estão guardadas, mas não contam para a assiduidade e não se podem mudar.</p>` : ''}
       <div class="attendance-list">
         ${athletesData.map(athlete => {
-          const attendance = attendanceMap[athlete.id] || { status: 'não_marcado', justification_id: null }
-          const justificationOptions = justificationsData.map(j =>
-            `<option value="${escapeHtml(j.id)}" ${attendance.justification_id === j.id ? 'selected' : ''}>${escapeHtml(j.tipo)}</option>`
-          ).join('')
+          const { estado = null, motivo = null } = presencas[athlete.id] ?? {}
+          const ids = `${jsArg(eventId)}, ${jsArg(athlete.id)}`
+          const etiqueta = etiquetaSemBotao(estado)
+          const justificada = estado === 'falta_justificada'
+          // Carregar no estado que já está marcado tira a marcação
+          const clicar = (codigo) => estado === codigo
+            ? `onclick="removeAttendance(${ids}, '${codigo}')"`
+            : `onclick="updateAttendance(${ids}, '${codigo}')"`
 
           return `
             <div class="attendance-item">
               <div class="attendance-player">
                 <div class="name">${escapeHtml(athlete.nome)}</div>
                 <div class="position">${escapeHtml(descricaoInscricao(athlete, escalaoEvento))}</div>
+                ${etiqueta ? `<span class="etiqueta presenca-estado">${escapeHtml(etiqueta)}</span>` : ''}
               </div>
               <div class="attendance-status">
-                <button class="status-btn ${attendance.status === 'confirmado' ? 'active present' : ''}" ${bloqueio}
-                  onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'confirmado', null)">
+                <button class="status-btn ${estado === 'presente' ? 'active present' : ''}" ${bloqueio}
+                  ${clicar('presente')}>
                   ✅ Presente
                 </button>
-                <button class="status-btn ${attendance.status === 'ausente' ? 'active absent' : ''}" ${bloqueio}
-                  onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'ausente', null)">
+                <button class="status-btn ${estado === 'falta' ? 'active absent' : ''}" ${bloqueio}
+                  ${clicar('falta')}>
                   ❌ Falta
                 </button>
-                <button class="status-btn ${attendance.status === 'justificado' ? 'active justified' : ''}" ${bloqueio}
-                  onclick="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', null)">
+                <button class="status-btn ${justificada ? 'active justified' : ''}" ${bloqueio}
+                  ${justificada ? clicar('falta_justificada') : 'onclick="toggleJustification(this)"'}>
                   📝 Justif.
                 </button>
               </div>
-              ${attendance.status === 'justificado' ? `
-                <select ${bloqueio} onchange="updateAttendance(${jsArg(eventId)}, ${jsArg(athlete.id)}, 'justificado', this.value)"
-                  style="margin-top: 10px; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color);">
-                  <option value="">Escolher motivo...</option>
-                  ${justificationOptions}
-                </select>
-              ` : ''}
+              <select class="presenca-motivo" aria-label="Motivo da falta" ${justificada ? '' : 'hidden'} ${bloqueio}
+                onchange="updateAttendance(${ids}, 'falta_justificada', this.value)">
+                ${justificada ? '' : '<option value="" disabled selected>Escolher motivo...</option>'}
+                ${MOTIVOS_FALTA.map(m =>
+                  `<option value="${m.codigo}" ${motivo === m.codigo ? 'selected' : ''}>${escapeHtml(m.rotulo)}</option>`
+                ).join('')}
+              </select>
             </div>
           `
         }).join('')}
@@ -771,71 +762,31 @@ async function loadAttendance(eventId) {
   }
 }
 
-// Atualizar presença de um atleta
-async function updateAttendance(eventId, athleteId, status, justificationId) {
+// Marcar ou alterar a presença de uma atleta
+async function updateAttendance(eventId, athleteId, estado, motivo = null) {
+  await mudarPresenca(eventId, () => gravarPresenca(supabaseClient, { eventId, athleteId, estado, motivo }))
+}
+
+// Tirar a marcação de uma atleta
+async function removeAttendance(eventId, athleteId, estado) {
+  await mudarPresenca(eventId, () => apagarPresenca(supabaseClient, { eventId, athleteId, estado }))
+}
+
+async function mudarPresenca(eventId, gravar) {
   try {
-    // Check if attendance record exists
-    const { data: existingData, error: checkError } = await supabaseClient
-      .from('attendances')
-      .select('id, status')
-      .eq('event_id', eventId)
-      .eq('athlete_id', athleteId)
-
-    if (checkError) throw checkError
-
-    if (existingData && existingData.length > 0) {
-      const existing = existingData[0]
-
-      // Se clica no mesmo status (e sem justification), remove (DELETE)
-      if (existing.status === status && !justificationId) {
-        const { error: deleteError } = await supabaseClient
-          .from('attendances')
-          .delete()
-          .eq('event_id', eventId)
-          .eq('athlete_id', athleteId)
-
-        if (deleteError) throw deleteError
-      } else {
-        // Se clica num status diferente, atualiza (UPDATE)
-        const updateData = { status, confirmado_em: new Date() }
-        if (justificationId) {
-          updateData.justification_id = justificationId
-        }
-
-        const { error: updateError } = await supabaseClient
-          .from('attendances')
-          .update(updateData)
-          .eq('event_id', eventId)
-          .eq('athlete_id', athleteId)
-
-        if (updateError) throw updateError
-      }
-    } else {
-      // Se não existe, cria novo (INSERT)
-      const insertData = {
-        event_id: eventId,
-        athlete_id: athleteId,
-        status,
-        marcado_em: new Date(),
-        confirmado_em: new Date()
-      }
-      if (justificationId) {
-        insertData.justification_id = justificationId
-      }
-
-      const { error: insertError } = await supabaseClient
-        .from('attendances')
-        .insert([insertData])
-
-      if (insertError) throw insertError
-    }
-
-    // Reload attendance
-    await loadAttendance(eventId)
+    await gravar()
   } catch (error) {
     console.error('❌ Erro ao atualizar presença:', error.message)
-    alert(`Erro: ${error.message}`)
+    alert(`Erro: ${mensagemErroPresenca(error)}`)
   }
+  await loadAttendance(eventId)
+}
+
+// "Justif." só abre os motivos: a falta justificada grava-se ao escolher um
+function toggleJustification(botao) {
+  const select = botao.closest('.attendance-item').querySelector('.presenca-motivo')
+  select.hidden = !select.hidden
+  if (!select.hidden) select.focus()
 }
 
 // ============= GESTÃO DE UTILIZADORES (super_admin e coordenador) =============
@@ -3030,10 +2981,9 @@ async function loadAttendanceReport() {
     const { data, error } = await supabaseClient
       .from('attendances')
       .select(`
-        id,
         athlete_id,
         event_id,
-        status,
+        estado,
         athletes:athlete_id (id, nome),
         events:event_id!inner (id, data, tipo, team_id)
       `)
@@ -3448,12 +3398,14 @@ Object.assign(window, {
   showImportAthletes,
   showImportAthletesFromTeam,
   toggleImportDuplicate,
+  toggleJustification,
   closeAthleteForm,
   closeRemoveAthleteForm,
   deleteAthlete,
   editAthlete,
   goBackFromAthletes,
   removeAthlete,
+  removeAttendance,
   renderAthletes,
   saveAthlete,
   showAthletes,
