@@ -56,17 +56,24 @@ export function separarEventos(eventos, hoje) {
 /** Parâmetros de linhaLista (src/ui/lista.js) para um evento. */
 export function linhaEvento(evento) {
   const jogo = evento.tipo === 'jogo'
+  const cancelado = evento.estado === 'cancelado'
+  // Cancelado (4.3): fica na lista, com a data, a hora e o local riscados
+  // (style.css) e o motivo por riscar.
+  const riscado = (texto) => (cancelado ? { texto, classe: 'riscado' } : texto)
+  const adversario = evento.adversario ? `vs ${evento.adversario}` : ''
   return {
     titulo: dataCurta(evento.data),
     etiquetas: [
       { texto: jogo ? 'Jogo' : 'Treino', classe: jogo ? 'evento-jogo' : 'evento-treino' },
-      ...(evento.estado === 'cancelado' ? [{ texto: 'Cancelado', classe: 'evento-cancelado' }] : []),
+      ...(cancelado ? [{ texto: 'Cancelado', classe: 'evento-cancelado' }]
+        : evento.alterado ? [{ texto: 'Alterado', classe: 'evento-alterado' }] : []),
     ],
     meta: [
-      formatarHorario(evento.hora_inicio, evento.hora_fim),
-      evento.adversario ? `vs ${evento.adversario}` : '',
-      evento.local ?? '',
+      riscado(formatarHorario(evento.hora_inicio, evento.hora_fim)),
+      cancelado ? [adversario, evento.motivo_cancelamento].filter(Boolean).join(' · ') : adversario,
+      riscado(evento.local ?? ''),
     ],
+    classe: cancelado ? 'cancelado' : '',
     abrir: `showEventDetails(${jsArg(evento.id)})`,
     pesquisa: evento.notas ?? '',
     atributos: { 'data-event-id': evento.id },
@@ -83,7 +90,7 @@ export function textoAnteriores(n) {
 export async function carregarEventos(cliente, teamId) {
   const { data, error } = await cliente
     .from('events')
-    .select('id, tipo, data, hora_inicio, hora_fim, local, adversario, notas, estado')
+    .select('id, tipo, data, hora_inicio, hora_fim, local, adversario, notas, estado, motivo_cancelamento, alterado')
     .eq('team_id', teamId)
     .order('data', { ascending: true })
   if (error) throw error
