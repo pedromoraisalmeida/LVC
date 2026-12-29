@@ -56,7 +56,7 @@ test.describe('Sem login (anon)', () => {
     const resultados = await page.evaluate(async () => {
       const tabelas = ['users', 'teams', 'team_coaches', 'teams_alertas', 'athletes',
         'athlete_teams', 'athlete_contacts', 'v_historico_atleta', 'events',
-        'attendances', 'justifications', 'epocas', 'escaloes']
+        'attendances', 'attendance_log', 'justifications', 'epocas', 'escaloes']
       const saida = {}
       for (const t of tabelas) {
         const { data, error } = await supabaseClient.from(t).select('*').limit(1)
